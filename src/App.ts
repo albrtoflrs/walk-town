@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import { LoadingScreen } from './loading/LoadingScreen';
+import { getTextures } from './world/textures';
+import { getMaterials } from './world/materials';
+import { initPhysics } from './physics/Physics';
+import { arSupported, ARView } from './xr/ARView';
+import { MaquetaView } from './view/MaquetaView';
+import { showMenu } from './ui/Menu';
+import { loadSave } from './game/Save';
+import { Game } from './game/Game';
+import { UI } from './ui/UI';
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export class App {
+  private renderer: THREE.WebGLRenderer;
+  private uiRoot: HTMLElement;
+  private loading: LoadingScreen | null = null;
+  private view: MaquetaView | ARView | null = null;
+  private game: Game | null = null;
+  private ui: UI | null = null;
+  private timer = new THREE.Timer();
+  private arOk = false;
+
+  constructor() {
+    const canvas = document.getElementById('scene') as HTMLCanvasElement;
+    this.uiRoot = document.getElementById('ui')!;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    // Optimización: limitamos la densidad de píxeles en móviles (la diferencia visual es mínima)
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 900 ? 1.75 : 2));
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.xr.enabled = true;
+    this.renderer.setAnimationLoop(this.loop);
+    document.addEventListener('visibilitychange', () => document.hidden && this.game?.persist());
+    addEventListener('pagehide', () => this.game?.persist());
+  }
+
+  private loop = (_t: number, frame?: XRFrame) => {
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.1);
+    if (this.view instanceof ARView) this.view.update(dt, frame);
+    else if (this.view) this.view.update(dt);
+    else if (this.loading) this.loading.update(dt);
+  };
+
+  async start() {
+    this.loading = new LoadingScreen(this.renderer, this.uiRoot);
+    const t0 = performance.now();
+    const L = this.loading;
+    L.setProgress(0.05);
+    await Promise.race([Promise.all([document.fonts.load('40px "IM Fell English SC"'), document.fonts.load('18px "EB Garamond"')]), wait(2500)]);
+    L.setProgress(0.15);
+    await nextFrame();
+    getTextures();
+    getMaterials();
+    L.setProgress(0.4);
+    await nextFrame();
+    L.build();
+    L.setProgress(0.55);
+    await nextFrame();
+    const phys = initPhysics().catch((e) => console.warn('Física no disponible', e));
+    this.arOk = await arSupported();
+    L.setProgress(0.7);
+    await phys;
+    L.setProgress(0.9);
+    // Que se pueda disfrutar el viaje por el bosque aunque cargue rápido
+    const minTime = 6500;
+    while (performance.now() - t0 < minTime) {
+      await wait(250);
+      L.setProgress(0.9 + 0.1 * Math.min(1, (performance.now() - t0) / minTime));
+    }
+    L.setProgress(1);
+    await L.waitEnter();
+    this.menu();
+  }
+
+  private async menu() {
+    const res = await showMenu(this.uiRoot, loadSave(), this.arOk);
+    if (this.loading) { this.loading.dispose(); this.loading = null; }
+    await this.startGame(res.save, res.view);
+  }
+
+  private async startGame(save: Game['save'], viewKind: 'ar' | 'maqueta'): Promise<void> {
+    this.stopGame();
+    const game = new Game(save);
+    this.game = game;
+    game.persist();
+    if (viewKind === 'ar' && this.arOk) {
+      const ar = new ARView(this.renderer, game, this.uiRoot);
+      this.view = ar;
+      this.ui = new UI(this.uiRoot, game, { ar: true, onMenu: () => ar.end(), onReplace: () => ar.replace() });
+      this.ui.setHudVisible(false);
+      ar.onPlaced = () => this.ui?.setHudVisible(true);
+      ar.onEnd = () => { game.persist(); this.stopGame(); this.menu(); };
+      try {
+        await ar.start();
+      } catch (e) {
+        console.warn(e);
+        this.ui.toast('No se pudo iniciar la cámara AR. Abrimos la maqueta.', 'warn');
+        this.stopGame();
+        return this.startGame(save, 'maqueta');
+      }
+    } else {
+      const mv = new MaquetaView(this.renderer, game, this.uiRoot);
+      this.view = mv;
+      this.ui = new UI(this.uiRoot, game, { ar: false, onMenu: () => { game.persist(); this.stopGame(); this.menu(); }, onEnter: (id) => mv.enter(id) });
+    }
+  }
+
+  private stopGame() {
+    this.view?.dispose();
+    this.ui?.dispose();
+    this.view = null;
+    this.ui = null;
+    this.game = null;
+  }
+}

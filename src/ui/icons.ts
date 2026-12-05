@@ -1,0 +1,50 @@
+/** Iconos dibujados a mano (SVG) con trazo de tinta, sin emojis. */
+const S = (body: string, vb = '0 0 32 32') => `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+export const ICONS: Record<string, string> = {
+  madera: S('<ellipse cx="9" cy="16" rx="5" ry="7" fill="#c8915a" stroke="#3b2414"/><ellipse cx="9" cy="16" rx="2.4" ry="3.6" stroke="#7a4e2a" stroke-width="1.1"/><path d="M9 9 H25 a5 7 0 0 1 0 14 H9" fill="#8a5a30" stroke="#3b2414"/><path d="M14 12 h7 M15 20 h8" stroke="#5a3519" stroke-width="1.2"/>'),
+  piedra: S('<path d="M5 22 L8 12 L15 8 L23 10 L28 18 L24 25 L12 26 Z" fill="#a8a29a" stroke="#2f2b28"/><path d="M8 12 L14 15 L23 10 M14 15 L15 25" stroke="#6a645e" stroke-width="1.2"/>'),
+  comida: S('<path d="M4 19 C4 12 10 9 16 9 C22 9 28 12 28 19 C28 23 24 24 16 24 C8 24 4 23 4 19 Z" fill="#d4954a" stroke="#4a2a10"/><path d="M10 13 l2 4 M15 12 l2 4 M20 13 l2 4" stroke="#8a5420" stroke-width="1.4"/>'),
+  oro: S('<circle cx="16" cy="16" r="10" fill="#e0b448" stroke="#5a4010"/><circle cx="16" cy="16" r="6.5" stroke="#9a7420" stroke-width="1.2"/><path d="M14 13 h4 l-2 6" stroke="#7a5a10" stroke-width="1.4"/>'),
+  cristal: S('<path d="M16 3 L24 12 L16 29 L8 12 Z" fill="#a8c8ff" stroke="#2a2a6a"/><path d="M8 12 H24 M16 3 L13 12 L16 29 L19 12 Z" stroke="#5a6ac0" stroke-width="1.1"/>'),
+  pop: S('<circle cx="11" cy="11" r="4" fill="#f0d8b0" stroke="#3b2414"/><path d="M4 26 c0-6 3-9 7-9 s7 3 7 9" fill="#8a5a30" stroke="#3b2414"/><circle cx="22" cy="12" r="3.4" fill="#e0c8a0" stroke="#3b2414"/><path d="M17 26 c0-5 2-7 5-7 s6 2 6 7" fill="#6e4524" stroke="#3b2414"/>'),
+  mood: S('<circle cx="16" cy="16" r="11" fill="#f0c860" stroke="#5a3a10"/><circle cx="12" cy="14" r="1.3" fill="#3b2414" stroke="none"/><circle cx="20" cy="14" r="1.3" fill="#3b2414" stroke="none"/><path d="M11 19 q5 5 10 0" stroke="#3b2414"/>'),
+  hammer: S('<path d="M6 26 L18 14"/><path d="M15 9 l6-4 l6 6 l-4 6 z" fill="currentColor" fill-opacity="0.25"/>'),
+  people: S('<circle cx="11" cy="10" r="4"/><path d="M4 26 c0-6 3-9 7-9 s7 3 7 9"/><circle cx="22" cy="11" r="3.3"/><path d="M18 18.5 c1-1 2.4-1.5 4-1.5 c3.5 0 6 3 6 9"/>'),
+  scroll: S('<path d="M8 6 h14 a3 3 0 0 1 3 3 v15 a3 3 0 0 0 3 3 H11 a3 3 0 0 1 -3 -3 Z" fill="currentColor" fill-opacity="0.15"/><path d="M8 6 a3 3 0 0 0 -3 3 v2 h3 M12 12 h9 M12 16 h9 M12 20 h6"/>'),
+  pick: S('<path d="M7 27 L20 14"/><path d="M12 7 c6-3 11-1 15 4 c-5-2-9-2-13 1 z" fill="currentColor" fill-opacity="0.25"/>'),
+  sun: S('<circle cx="16" cy="16" r="5.5" fill="currentColor" fill-opacity="0.2"/><path d="M16 3 v4 M16 25 v4 M3 16 h4 M25 16 h4 M7 7 l3 3 M22 22 l3 3 M25 7 l-3 3 M10 22 l-3 3"/>'),
+  moon: S('<path d="M21 5 a11 11 0 1 0 6 17 a9 9 0 0 1 -6 -17 z" fill="currentColor" fill-opacity="0.2"/>'),
+  gear: S('<circle cx="16" cy="16" r="4"/><path d="M16 4 v4 M16 24 v4 M4 16 h4 M24 16 h4 M7.5 7.5 l2.8 2.8 M21.7 21.7 l2.8 2.8 M24.5 7.5 l-2.8 2.8 M10.3 21.7 l-2.8 2.8"/><circle cx="16" cy="16" r="9" stroke-dasharray="2 3"/>'),
+  close: S('<path d="M9 9 L23 23 M23 9 L9 23" stroke-width="2.6"/>'),
+  place: S('<path d="M16 4 v6 M16 22 v6 M4 16 h6 M22 16 h6"/><circle cx="16" cy="16" r="6"/>'),
+  resize: S('<path d="M6 26 L26 6 M18 6 h8 v8 M6 18 v8 h8"/>'),
+  rotate: S('<path d="M25 16 a9 9 0 1 1 -3 -6.7"/><path d="M23 4 v6 h-6"/>'),
+  wall: S('<path d="M4 6 h24 v20 H4 Z"/><path d="M4 12 h24 M4 19 h24 M10 6 v6 M20 6 v6 M14 12 v7 M24 12 v7 M8 19 v7 M18 19 v7"/><rect x="11" y="13.5" width="10" height="9" fill="currentColor" fill-opacity="0.3" stroke-dasharray="2 2"/>'),
+  floor: S('<path d="M3 22 L13 14 H29 L19 22 Z" fill="currentColor" fill-opacity="0.15"/><path d="M12 18 l3 -6 l3 3 l2 -4 l3 7" /><path d="M3 22 v3 h16 l10 -8 v-3"/>'),
+  model: S('<path d="M16 4 L28 10 L16 16 L4 10 Z" fill="currentColor" fill-opacity="0.15"/><path d="M4 10 v12 l12 6 l12 -6 V10 M16 16 v12"/>'),
+  dice: S('<rect x="6" y="6" width="20" height="20" rx="4"/><circle cx="11" cy="11" r="1.4" fill="currentColor"/><circle cx="21" cy="21" r="1.4" fill="currentColor"/><circle cx="16" cy="16" r="1.4" fill="currentColor"/><circle cx="21" cy="11" r="1.4" fill="currentColor"/><circle cx="11" cy="21" r="1.4" fill="currentColor"/>'),
+  house: S('<path d="M5 15 L16 6 L27 15"/><path d="M8 13 v13 h16 V13"/><path d="M14 26 v-7 h4 v7"/><path d="M8 18 h4 M20 18 h4"/>'),
+  bread: S('<path d="M5 20 c0-7 5-10 11-10 s11 3 11 10 c0 3-4 4-11 4 s-11-1-11-4z"/><path d="M11 14 l2 4 M16 13 l2 4 M21 14 l2 4"/>'),
+  log: S('<ellipse cx="9" cy="16" rx="4" ry="6"/><path d="M9 10 h15 a4 6 0 0 1 0 12 H9"/><ellipse cx="9" cy="16" rx="1.6" ry="2.6"/>'),
+  stone: S('<path d="M5 22 L8 12 L15 8 L23 10 L28 18 L24 25 L12 26 Z"/><path d="M8 12 L14 15 L23 10 M14 15 L15 25"/>'),
+  well: S('<path d="M8 14 v12 h16 V14"/><path d="M6 14 h20"/><path d="M9 14 V8 M23 14 V8 M6 8 L16 3 L26 8 Z"/><path d="M16 8 v6"/>'),
+  lamp: S('<path d="M16 28 V10 M16 10 h6"/><path d="M19 12 h6 l-1 6 h-4 z"/><path d="M12 28 h8"/>'),
+  mug: S('<path d="M7 9 h14 v15 a2 2 0 0 1 -2 2 H9 a2 2 0 0 1 -2 -2 Z"/><path d="M21 12 h3 a3 3 0 0 1 3 3 v3 a3 3 0 0 1 -3 3 h-3"/><path d="M7 9 c1-3 4-3 5-1 c1-2 4-2 5 0 c1-2 4-1 4 1"/>'),
+  coin: S('<circle cx="16" cy="16" r="10"/><circle cx="16" cy="16" r="6"/>'),
+  anvil: S('<path d="M4 11 h18 c0 3 3 4 6 4 v2 h-8 l-2 4 h4 v4 H10 v-4 h4 l-2-4 c-5 0-8-2-8-6 z"/>'),
+  mill: S('<path d="M12 28 l2 -14 h4 l2 14 Z"/><path d="M16 12 L7 3 M16 12 L25 3 M16 12 L7 21 M16 12 L25 21" /><circle cx="16" cy="12" r="1.6" fill="currentColor"/>'),
+  crystal: S('<path d="M16 3 L24 12 L16 29 L8 12 Z"/><path d="M8 12 H24 M13 12 L16 29 L19 12"/>'),
+  castle: S('<path d="M5 28 V12 h4 v3 h3 v-3 h4 v3 h3 v-3 h4 v3 h4 V28 Z"/><path d="M13 28 v-6 a3 3 0 0 1 6 0 v6"/><path d="M16 12 V4 l5 2 l-5 2"/>'),
+  heart: S('<path d="M16 26 C6 19 4 13 8 9 c3-3 6-1 8 2 c2-3 5-5 8-2 c4 4 2 10-8 17z" fill="currentColor" fill-opacity="0.25"/>'),
+  travel: S('<path d="M5 26 c5-2 8-8 12-8 s5 4 10 2"/><circle cx="22" cy="9" r="3"/><path d="M8 20 l2-6 l4 3"/>'),
+  shirt: S('<path d="M11 5 l-7 4 l3 6 l3-1 v13 h12 V14 l3 1 l3-6 l-7-4 c-1 3-3 4-5 4 s-4-1-5-4z"/>'),
+  talk: S('<path d="M5 8 h22 v13 H14 l-6 5 v-5 H5 Z"/><path d="M10 13 h12 M10 17 h8"/>'),
+  ar: S('<path d="M4 10 V5 h5 M23 5 h5 v5 M28 22 v5 h-5 M9 27 H4 v-5"/><path d="M16 9 L22 12.5 V19.5 L16 23 L10 19.5 V12.5 Z"/>'),
+  back: S('<path d="M20 6 L10 16 L20 26"/>'),
+  expand: S('<path d="M4 26 h24"/><path d="M8 26 V16 l8-8 l8 8 v10"/><path d="M16 12 v10 M12 18 l4 4 l4-4"/>'),
+};
+
+export const icon = (name: string) => ICONS[name] ?? ICONS.scroll;
+
+export const FLOURISH = `<svg class="flourish" viewBox="0 0 180 14" fill="none" stroke="#3b2414" stroke-width="1.2"><path d="M2 7 C40 7 50 1 70 4 C80 6 84 10 90 7 C96 10 100 6 110 4 C130 1 140 7 178 7"/><circle cx="90" cy="7" r="2.2" fill="#3b2414"/></svg>`;
