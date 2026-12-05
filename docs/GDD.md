@@ -26,6 +26,22 @@ Un pueblo medieval en miniatura que vive *dentro* de tu casa. La cámara del tel
 | Multijugador | Asíncrono primero (visitas y viajes), tiempo real después |
 | Modelos 3D | Libres/procedurales ahora; al final se decide si se generan con IA |
 | Primera entrega | Prototipo AR jugable |
+| Teléfonos de prueba | Redmi Note 11S (Android) y iPhone 14 Pro Max |
+| Visitas entre burgos | Los duendes visitantes comercian en el mercado |
+| Cuentas | Solo correo (enlace mágico / código) |
+| Servidor | Supabase |
+| Distribución | Web instalable (PWA); sin tiendas por ahora |
+| Retos | Amenazas suaves: tormentas, plagas, un troll que roba comida |
+| Descuido | Los duendes se entristecen y alguno puede irse del burgo |
+| “Entrar” al burgo | Controlar a un duende en tercera persona |
+| VR con visor | Más adelante |
+| Eventos de temporada | No por ahora |
+| Aspecto de los duendes | Tiernos y redondos |
+| Música | Tranquila: laúd, flauta, arpa |
+| Voces | Balbuceo inventado con tono según la emoción |
+| Idiomas | Español + inglés |
+| Monetización | Gratis, sin monetizar por ahora |
+| Texturas | CC0 de Poly Haven (fotográficas) en lugar de procedurales |
 
 ## Bucle de juego
 
@@ -92,24 +108,28 @@ Un techo para todos · Barrigas llenas · ¿Cómo me llamo? · Moda del burgo ·
 
 ## Hoja de ruta
 
-**Fase 1 – Prototipo jugable (esta entrega)**
+**Fase 1 – Prototipo jugable (entregada)**
 Todo lo descrito arriba en AR Android y maqueta 3D universal.
 
-**Fase 2 – Multijugador asíncrono e iPhone con sello**
-- Cuentas y nube (propuesta: Supabase o Firebase) para guardar burgos.
-- Visitar burgos reales de otros jugadores en modo lectura; tus duendes viajan a ellos y dejan regalos.
-- Modo “sello impreso” para iPhone: una imagen en la pared que la cámara rastrea (6 grados de libertad, sin instalar nada).
-- Varios burgos por jugador; colocar uno en la pared y otro en el piso.
-- Sonido y música.
+**Fase 2 – Mundo vivo y multijugador asíncrono**
+- Texturas PBR de Poly Haven (CC0) con versiones ligeras para móvil.
+- Duendes más tiernos y redondos; controlar a un duende en tercera persona al “entrar”.
+- Música tranquila (laúd, flauta, arpa), ambiente y balbuceo de duendes con tono emocional.
+- Amenazas suaves (tormenta, plaga, troll ladrón) y tristeza/abandono si se descuida el burgo.
+- Español + inglés.
+- PWA instalable (icono, pantalla completa, funciona sin conexión).
+- Cuentas por correo y burgos en Supabase; visitas reales donde los duendes comercian en el mercado.
+- iPhone: modo “sello impreso” (imagen rastreada por la cámara) para anclar el burgo sin instalar nada.
 
-**Fase 3 – Nativo y VR**
-- App iOS con ARKit (detección de paredes sin marcador, anclas persistentes entre sesiones).
-- Modo VR inmersivo (Quest) y “entrar” a tamaño duende.
+**Fase 3 – VR y tiempo real**
+- Modo VR inmersivo con visor.
 - Multijugador en tiempo real.
+- Revisar si se publica en tiendas (con app nativa ARKit para iPhone).
 
 **Fase 4 – Arte final**
-Decidir si se sustituyen los modelos procedurales por glTF generados con IA o hechos por un artista.
+Sustituir modelos procedurales por glTF generados con IA (ver herramientas recomendadas en README).
 
 ## Preguntas abiertas
 
-Ver el mensaje de entrega de la fase 1: sonido, idioma, monetización, cuentas, referencias visuales concretas.
+- Referencias visuales concretas (duendes, edificios, interfaz) y qué evitar.
+- Ajustes que el cliente quiera tras probar el prototipo en sus teléfonos.
