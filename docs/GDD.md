@@ -127,7 +127,7 @@ Todo lo descrito arriba en AR Android y maqueta 3D universal.
 - Revisar si se publica en tiendas (con app nativa ARKit para iPhone).
 
 **Fase 4 – Arte final**
-Sustituir modelos procedurales por glTF generados con IA (ver herramientas recomendadas en README).
+Sustituir modelos procedurales por glTF generados con IA: Midjourney o Higgsfield para el concepto, Tripo AI para el modelo 3D con esqueleto (alternativa: Meshy).
 
 ## Preguntas abiertas
 
