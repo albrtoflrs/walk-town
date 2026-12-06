@@ -6,7 +6,7 @@ import { Village, PlacedBuilding } from '../world/Village';
 import { Goblin, GoblinCtx } from '../goblins/Goblin';
 import { Nav } from '../goblins/Nav';
 import { Physics, PropKind } from '../physics/Physics';
-import { BUILDINGS, buildingDef, costFor, EXPANSION_COST } from '../data/buildings';
+import { BUILDINGS, buildingDef, costFor, EXPANSION_COST, EXPANSION_SALON } from '../data/buildings';
 import { QUESTS, questById } from '../data/quests';
 import { STYLES } from '../data/styles';
 import { Slot, garment } from '../data/wardrobe';
@@ -295,7 +295,8 @@ export class Game {
 
   expand() {
     if (this.save.expansions >= MAX_EXPANSIONS) return this.toast('El burgo ya llegó al fondo de la pared.', 'info');
-    if (this.salonLevel < this.save.expansions + 2) return this.toast(`Mejora el Salón del Burgo a nivel ${this.save.expansions + 2} para expandir.`, 'warn');
+    const need = EXPANSION_SALON(this.save.expansions);
+    if (this.salonLevel < need) return this.toast(`Mejora el Salón del Burgo a nivel ${need} para expandir.`, 'warn');
     const cost = this.expansionCost();
     if (!this.canAfford(cost)) return this.toast('Faltan recursos para excavar más profundo.', 'warn');
     this.pay(cost);

@@ -10,6 +10,8 @@ import { loadSave, writeSave } from './game/Save';
 import { cloud } from './net/cloud';
 import { Game } from './game/Game';
 import { UI } from './ui/UI';
+import { quality, applyRendererQuality } from './gfx/quality';
+import { loadEnvironment } from './gfx/env';
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -28,15 +30,14 @@ export class App {
     const canvas = document.getElementById('scene') as HTMLCanvasElement;
     this.uiRoot = document.getElementById('ui')!;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    // Optimización: limitamos la densidad de píxeles en móviles (la diferencia visual es mínima)
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 900 ? 1.75 : 2));
+    // Densidad de píxeles y sombras según el nivel de calidad del dispositivo
+    applyRendererQuality(this.renderer);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.xr.enabled = true;
     this.renderer.setAnimationLoop(this.loop);
     document.addEventListener('visibilitychange', () => document.hidden && this.game?.persist(true));
@@ -58,7 +59,8 @@ export class App {
     L.setProgress(0.05);
     await Promise.race([Promise.all([document.fonts.load('40px "IM Fell English SC"'), document.fonts.load('18px "EB Garamond"')]), wait(2500)]);
     L.setProgress(0.15);
-    await Promise.race([loadPhotoTextures(Math.min(8, this.renderer.capabilities.getMaxAnisotropy())), wait(8000)]);
+    await Promise.race([loadPhotoTextures(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), quality().hdTextures, (f) => L.setProgress(0.15 + f * 0.2)), wait(15000)]);
+    await Promise.race([loadEnvironment(this.renderer), wait(8000)]);
     await nextFrame();
     getTextures();
     getMaterials();

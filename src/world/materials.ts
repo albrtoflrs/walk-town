@@ -17,6 +17,10 @@ function std(set: TexSet | null, color: THREE.ColorRepresentation, rough = 0.85,
     map: set?.map ?? null,
     normalMap: set?.normalMap ?? null,
     normalScale: new THREE.Vector2(0.9, 0.9),
+    // ARM de Poly Haven: la oclusión (R) asienta las juntas y la rugosidad (G) da brillos realistas
+    aoMap: set?.arm ?? null,
+    aoMapIntensity: 0.85,
+    roughnessMap: set?.arm ?? null,
     ...extra,
   });
 }
@@ -33,7 +37,7 @@ export function getMaterials(): Record<MatKey, THREE.Material> {
     door: std(t.planks, 0x7a5236, 0.8),
     cobble: std(t.cobble, 0xbdb5a6, 0.95),
     roofRed: std(t.roof, 0xb4593c, 0.78),
-    roofSlate: std(t.roof, 0x5d6878, 0.6),
+    roofSlate: std(t.slate, 0x6a7484, 0.75),
     roofThatch: std(t.thatch, 0xd8b878, 0.95),
     roofMoss: std(t.roof, 0x6f7f4c, 0.9),
     roofArcane: std(t.roof, 0x4b3f8c, 0.55),

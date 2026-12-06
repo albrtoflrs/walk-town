@@ -10,12 +10,15 @@ import { Terrain } from './Terrain';
 import { Water } from './Water';
 import { Vegetation, windUniform } from './Vegetation';
 import { Sky } from './Sky';
+import { Backdrop } from './Backdrop';
+import { hazeUniforms } from '../gfx/haze';
 import { WallPortal, signPost } from './Portal';
 import { ambientParticles, smokeParticles, glowParticles } from './Particles';
-import { GRID_W, GRID_X0, GRID_Z_FRONT, rowsFor, FRONT_Z, TERRAIN_W, tierOfRow, stairAt, wallCut } from './layout';
+import { GRID_W, GRID_X0, GRID_Z_FRONT, rowsFor, MAX_EXPANSIONS, FRONT_Z, TERRAIN_W, tierOfRow, stairAt, wallCut } from './layout';
 import { buildTerraces } from './Terraces';
 import { Ledge } from './Ledge';
 import { cutUniforms } from './Terrain';
+import { quality } from '../gfx/quality';
 
 export interface PlacedBuilding {
   data: BuildingData;
@@ -26,6 +29,8 @@ export interface PlacedBuilding {
 
 const DAY_SECONDS = 540;
 
+const HAZE_TMP = new THREE.Color();
+
 export class Village {
   readonly root = new THREE.Group();
   readonly world = new THREE.Group();
@@ -34,6 +39,8 @@ export class Village {
   water: Water;
   readonly vegetation: Vegetation;
   readonly sky: Sky;
+  /** Valle lejano (sólo en modo pared; se construye la primera vez que hace falta). */
+  readonly backdrop: Backdrop;
   readonly portal: WallPortal;
   private post: ReturnType<typeof signPost>;
   readonly sun = new THREE.DirectionalLight(0xffffff, 2);
@@ -58,6 +65,9 @@ export class Village {
   private elapsed = 0;
   private terraces: THREE.Mesh | null = null;
   readonly ledge: Ledge;
+  /** Hay luz de entorno HDRI: la hemisférica baja para no duplicar la luz ambiente. */
+  iblOn = false;
+  envIntensity = 0.6;
 
   constructor(save: SaveData) {
     wallCut.on = false;
@@ -72,7 +82,9 @@ export class Village {
     this.water = new Water(this.biome, this.terrain);
     this.vegetation = new Vegetation(this.biome);
     this.vegetation.rebuild(this.terrain, this.rows);
-    this.sky = new Sky(this.biome.skyTop, this.biome.skyHorizon);
+    this.sky = new Sky(this.biome.skyTop, this.biome.skyHorizon, 330);
+    this.backdrop = new Backdrop(this.biome);
+    this.backdrop.group.visible = false;
     this.ledge = new Ledge(this.biome);
     this.ledge.rebuild(this.terrain);
     this.ledge.group.visible = false;
@@ -82,12 +94,13 @@ export class Village {
     this.ambient = ambientParticles(this.biome.particle, this.biome.particle === 'mist' ? 40 : 240);
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.setScalar(quality().shadowMap);
+    this.sun.shadow.radius = quality().shadowRadius;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
     this.world.add(this.sun, this.sun.target, this.hemi);
     this.world.add(this.terrain.mesh, this.terrain.skirt, this.water.mesh, this.vegetation.group, this.sky.mesh, this.portal.group, this.post.group, this.ambient, this.frontier);
-    this.world.add(this.ledge.group);
+    this.world.add(this.ledge.group, this.backdrop.group);
     this.rebuildTerraces();
     this.resetOccupancy();
     this.placeSaved(save);
@@ -103,6 +116,8 @@ export class Village {
     this.portal.group.visible = wall;
     this.portal.setWallVisible(!ar);
     this.sky.mesh.visible = wall;
+    if (wall && !this.backdrop.ready) this.backdrop.rebuild(this.terrain);
+    this.backdrop.group.visible = wall;
     this.post.group.visible = !wall;
     this.ledge.group.visible = wall;
     if (wallCut.on !== wall) {
@@ -153,12 +168,13 @@ export class Village {
     this.scale = s;
     this.root.scale.setScalar(s);
     const cam = this.sun.shadow.camera;
-    const r = 19 * s; // el borde del mapa de sombras debe quedar fuera de la vista (si no, deja líneas en la pared)
+    const r = 23 * s; // el borde del mapa de sombras debe quedar fuera de la vista (si no, deja líneas en la pared)
     cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
     cam.near = 0.5 * s;
-    cam.far = 80 * s;
+    cam.far = 90 * s;
     cam.updateProjectionMatrix();
     this.sun.shadow.normalBias = 0.02 * s;
+    hazeUniforms.uHazeScale.value = 1 / s;
   }
 
   setCityName(n: string) {
@@ -168,7 +184,7 @@ export class Village {
 
   // ------------------------------------------------------------- cuadrícula
   private resetOccupancy() {
-    this.occ = Array.from({ length: GRID_W }, () => Array(14).fill(null));
+    this.occ = Array.from({ length: GRID_W }, () => Array(rowsFor(MAX_EXPANSIONS)).fill(null));
   }
 
   footprint(type: string): [number, number] {
@@ -292,6 +308,7 @@ export class Village {
     this.rebuildWater();
     this.vegetation.rebuild(this.terrain, this.rows);
     this.ledge.rebuild(this.terrain);
+    if (this.backdrop.ready) this.backdrop.rebuild(this.terrain); // el borde del valle sigue al terreno
     this.rebuildTerraces();
     this.refreshEmitters();
     for (const pb of this.buildings.values()) pb.group.position.y = this.terrain.getHeight(pb.group.position.x, pb.group.position.z);
@@ -304,7 +321,7 @@ export class Village {
     for (const c of [...this.frontier.children]) { this.frontier.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
     const b = new MeshBuilder();
     const z = GRID_Z_FRONT - this.rows - 0.1;
-    if (this.rows >= 14) return;
+    if (this.rows >= rowsFor(MAX_EXPANSIONS)) return;
     for (let x = GRID_X0; x <= GRID_X0 + GRID_W + 0.01; x += 1) {
       const h = this.terrain.getHeight(x, z);
       b.box('timber', 0.08, 0.5, 0.08, x, h + 0.2, z, 0, 1, 0.1 * Math.sin(x * 3));
@@ -399,14 +416,15 @@ export class Village {
     const ld = moon ? this.sunDir.clone().multiplyScalar(-1) : this.sunDir.clone();
     ld.y = Math.max(ld.y, 0.25);
     ld.normalize();
-    this.sun.position.copy(ld).multiplyScalar(30);
-    this.sun.target.position.set(0, 0, 0);
+    this.sun.target.position.set(0, 0, -4); // centro del burgo más el fondo excavado
+    this.sun.position.copy(ld).multiplyScalar(34).add(this.sun.target.position);
     const sunCol = new THREE.Color(this.biome.sun).lerp(new THREE.Color(0xffa060), 1 - smoothstep(0.05, 0.4, elev));
     this.sun.color.copy(moon ? new THREE.Color(0x9fb4ff) : sunCol);
     this.sun.intensity = moon ? 1.0 * n : 2.4 * smoothstep(-0.1, 0.3, elev) + 0.1;
     this.hemi.color.set(this.biome.skyTop).lerp(new THREE.Color(0x4a5a9a), n);
     this.hemi.groundColor.set(this.biome.grass).multiplyScalar(0.5).lerp(new THREE.Color(0x1a1a2a), n);
-    this.hemi.intensity = 1.1 - n * 0.35;
+    this.hemi.intensity = (1.1 - n * 0.35) * (this.iblOn ? 0.45 : 1);
+    this.envIntensity = 0.62 * (1 - n * 0.78) * (0.55 + 0.45 * smoothstep(-0.1, 0.35, elev));
     setNightFactor(n);
     windUniform.value = t;
     // Agua, cielo y partículas
@@ -414,6 +432,11 @@ export class Village {
     this.sky.uniforms.uNight.value = n;
     this.sky.uniforms.uSunDir.value.copy(this.sunDir);
     this.sky.uniforms.uTime.value = t;
+    if (this.backdrop.group.visible) {
+      this.backdrop.update(n);
+      hazeUniforms.uHazeColor.value.set(this.biome.skyHorizon).lerp(HAZE_TMP.set(this.biome.fog), 0.35).lerp(HAZE_TMP.set(0x121a30), n);
+      hazeUniforms.uHazeDensity.value = Math.min(this.biome.fogDensity, 0.022) * 0.8 + 0.002;
+    }
     for (const p of [this.ambient, this.smoke, this.glows]) {
       if (!p) continue;
       const u = (p.material as THREE.ShaderMaterial).uniforms;
@@ -434,6 +457,11 @@ export class Village {
       p.obj.scale.set(s * Math.min(1, k * 3), Math.min(1, k * 3) * (2 - s), s * Math.min(1, k * 3));
       if (k >= 1) { p.obj.scale.setScalar(1); this.pops.splice(i, 1); }
     }
+  }
+
+  /** Niebla del burgo: en la pared la cámara queda lejos (al otro lado del hueco), así que se suaviza; el valle usa su propia neblina. */
+  get fogDensity() {
+    return this.biome.fogDensity * (this.mode === 'wall' ? 0.5 : 1);
   }
 
   get fogColor() {

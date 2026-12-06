@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Biome } from '../data/biomes';
-import { TERRAIN_W, TERRAIN_D, WATER_LEVEL, isCut } from './layout';
-import { Terrain } from './Terrain';
+import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ, WATER_LEVEL, isCut } from './layout';
+import { Terrain, HEIGHT_MIN, HEIGHT_RANGE } from './Terrain';
 
 /**
  * Agua estilizada pero creíble: olas en el vértice, normales animadas por ruido,
@@ -25,6 +25,7 @@ export class Water {
       uNight: { value: 0 },
       uWaveAmp: { value: biome.waterKind === 'sea' ? 0.07 : 0.025 },
       uSize: { value: new THREE.Vector2(TERRAIN_W, TERRAIN_D) },
+      uCenter: { value: new THREE.Vector2(0, TERRAIN_CZ) },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -46,15 +47,15 @@ export class Water {
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform vec3 uShallow; uniform vec3 uDeep; uniform vec3 uSky;
         uniform vec3 uSunDir; uniform vec3 uSunColor; uniform sampler2D uHeight; uniform vec2 uFlow;
-        uniform float uNight; uniform vec2 uSize; uniform mat4 modelMatrix;
+        uniform float uNight; uniform vec2 uSize; uniform vec2 uCenter; uniform mat4 modelMatrix;
         varying vec3 vWorld; varying vec2 vLocal; varying vec3 vViewDirW;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
         float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=noise(p)*a; p*=2.1; a*=0.5;} return s; }
         void main(){
-          vec2 uv = (vLocal + uSize*0.5) / uSize;
-          float ground = texture2D(uHeight, uv).r * 8.0 - 3.0;
+          vec2 uv = (vLocal - uCenter + uSize*0.5) / uSize;
+          float ground = texture2D(uHeight, uv).r * ${HEIGHT_RANGE.toFixed(1)} + ${HEIGHT_MIN.toFixed(1)};
           float depth = max(${WATER_LEVEL.toFixed(2)} - ground, 0.0);
           vec2 q = vLocal * 2.2;
           vec2 f = uFlow * uTime;
@@ -86,7 +87,7 @@ export class Water {
         }`,
     });
     // Solo se generan triángulos donde hay agua: menos píxeles que pintar.
-    const plane = new THREE.PlaneGeometry(TERRAIN_W, TERRAIN_D, 64, 58).rotateX(-Math.PI / 2).toNonIndexed();
+    const plane = new THREE.PlaneGeometry(TERRAIN_W, TERRAIN_D, 64, 90).rotateX(-Math.PI / 2).translate(0, 0, TERRAIN_CZ).toNonIndexed();
     const pos = plane.attributes.position;
     const keep: number[] = [];
     for (let t = 0; t < pos.count; t += 3) {

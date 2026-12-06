@@ -62,6 +62,8 @@ function normalFromHeight(h: Float32Array, size: number, strength: number): THRE
 export interface TexSet {
   map: THREE.Texture;
   normalMap: THREE.Texture;
+  /** AO (R), rugosidad (G) y metal (B) empaquetados, como los da Poly Haven. */
+  arm?: THREE.Texture;
 }
 
 export interface Textures {
@@ -79,26 +81,41 @@ export interface Textures {
   wall: TexSet;
   /** Ladrillo viejo que asoma donde se rompió la pared. */
   brick: TexSet;
+  /** Tejado de pizarra. */
+  slate: TexSet;
+  /** Capas del terreno en gris (se tiñen con los colores del bioma). */
+  grass: TexSet;
+  dirt: TexSet;
+  rock: TexSet;
 }
 
 // ------------------------------------------------- texturas fotográficas (CC0)
-/** Texturas de Poly Haven (CC0) reducidas a 512 px; ver public/textures/LICENSE.md. */
-const PHOTO_KEYS = ['stone', 'plaster', 'roof', 'planks', 'timber', 'cobble', 'thatch', 'soil', 'wall', 'brick'] as const;
+/** Texturas de Poly Haven (CC0) a 512 px y 1024 px (calidad alta); ver public/textures/LICENSE.md. */
+const PHOTO_KEYS = ['stone', 'plaster', 'roof', 'slate', 'planks', 'timber', 'cobble', 'thatch', 'soil', 'wall', 'brick', 'grass', 'dirt', 'rock'] as const;
 const photos: Partial<Record<keyof Textures, TexSet>> = {};
 
 /** Descarga las texturas fotográficas. Si alguna falla se usa la procedural. Llamar antes de getTextures(). */
-export async function loadPhotoTextures(maxAniso = 8): Promise<void> {
+export async function loadPhotoTextures(maxAniso = 8, hd = false, onProgress?: (f: number) => void): Promise<void> {
   const loader = new THREE.TextureLoader();
   const base = `${import.meta.env.BASE_URL}textures/`;
+  const dir = hd ? `${base}hd/` : base;
+  let done = 0;
   await Promise.all(PHOTO_KEYS.map(async (k) => {
     try {
-      const [map, normalMap] = await Promise.all([loader.loadAsync(`${base}${k}.jpg`), loader.loadAsync(`${base}${k}_n.jpg`)]);
+      // El mapa ARM es de baja frecuencia: siempre a 512 px para ahorrar memoria
+      const [map, normalMap, arm] = await Promise.all([
+        loader.loadAsync(`${dir}${k}.jpg`),
+        loader.loadAsync(`${dir}${k}_n.jpg`),
+        loader.loadAsync(`${base}${k}_arm.jpg`).catch(() => undefined),
+      ]);
       map.colorSpace = THREE.SRGBColorSpace;
-      for (const t of [map, normalMap]) {
+      for (const t of [map, normalMap, arm]) {
+        if (!t) continue;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = maxAniso;
       }
-      photos[k] = { map, normalMap };
+      photos[k] = { map, normalMap, arm };
+      onProgress?.(++done / PHOTO_KEYS.length);
     } catch (e) {
       console.warn('Textura no disponible, se usa la procedural:', k, e);
     }
@@ -269,6 +286,10 @@ export function getTextures(): Textures {
     bark: bark(128),
     wall: photos.wall ?? plaster(128),
     brick: photos.brick ?? stoneWall(256),
+    slate: photos.slate ?? photos.roof ?? roofTiles(256),
+    grass: photos.grass ?? ground(256),
+    dirt: photos.dirt ?? ground(256),
+    rock: photos.rock ?? ground(256),
   };
   return cache;
 }

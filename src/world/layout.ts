@@ -1,14 +1,17 @@
 /** Medidas del diorama en "unidades de aldea" (1 unidad = 1 casilla de construcción). */
 export const TERRAIN_W = 24;
-export const TERRAIN_D = 22;
+/** El terreno llega mucho más al fondo que la cuadrícula: colinas y campos detrás del burgo. */
+export const TERRAIN_D = 34;
+/** Centro (z) del terreno: su borde frontal sigue en z = 11 y el del fondo en z = -23. */
+export const TERRAIN_CZ = -6;
 export const GRID_W = 14;
 export const GRID_X0 = -7; // borde izquierdo de la cuadrícula
 export const GRID_Z_FRONT = 8; // borde frontal de la cuadrícula (hacia la pared/observador)
 export const BASE_ROWS = 6;
 export const ROWS_PER_EXPANSION = 2;
-export const MAX_EXPANSIONS = 4;
+export const MAX_EXPANSIONS = 8;
 export const WATER_LEVEL = -0.35;
-export const FRONT_Z = TERRAIN_D / 2; // plano de la pared en modo pared
+export const FRONT_Z = TERRAIN_CZ + TERRAIN_D / 2; // plano de la pared en modo pared
 
 export const rowsFor = (expansions: number) => BASE_ROWS + ROWS_PER_EXPANSION * expansions;
 
@@ -22,17 +25,18 @@ export function worldToCell(x: number, z: number): [number, number] {
 
 // ---------------------------------------------------------------- terrazas
 /**
- * El burgo sube en terrazas: filas 0-2 (la repisa que sale de la pared), 3-5, y luego
- * cada excavación añade una terraza de 2 filas más alta. Así, mirando de frente al
- * hueco, las filas del fondo se ven por encima de las de delante.
+ * El burgo sube en terrazas: filas 0-2 (la repisa que sale de la pared), 3-5, luego
+ * terrazas de 2 filas hasta la 13 y, más al fondo, terrazas anchas de 3 filas que suben
+ * menos. Así, mirando de frente al hueco, las filas del fondo se ven por encima de las de delante.
  */
 export const TIER_H = 0.9;
 export function tierOfRow(j: number): number {
   if (j < 3) return 0;
   if (j < 6) return 1;
-  return 2 + Math.floor((j - 6) / 2);
+  if (j < 14) return 2 + Math.floor((j - 6) / 2);
+  return 6 + Math.floor((j - 14) / 3);
 }
-export const tierHeight = (t: number) => t * TIER_H;
+export const tierHeight = (t: number) => (t <= 5 ? t * TIER_H : 5 * TIER_H + (t - 5) * 0.7);
 
 /** Escaleras entre terrazas: fila inicial de la terraza superior y columna del tramo. */
 export const STAIRS: { j: number; i: number }[] = [
@@ -41,6 +45,9 @@ export const STAIRS: { j: number; i: number }[] = [
   { j: 8, i: 4 },
   { j: 10, i: 9 },
   { j: 12, i: 4 },
+  { j: 14, i: 9 },
+  { j: 17, i: 4 },
+  { j: 20, i: 9 },
 ];
 export const RAMP = 0.9; // medio largo de la rampa (en z) a cada lado del escalón
 

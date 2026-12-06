@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getEnvironment } from '../gfx/env';
 import { Game } from '../game/Game';
 import { particleViewport } from '../world/Particles';
 import { OPENING } from '../world/Portal';
@@ -53,7 +54,9 @@ export class ARView {
     v.root.matrixAutoUpdate = false;
     v.root.visible = false;
     this.scene.add(v.root);
-    this.scene.fog = new THREE.FogExp2(v.fogColor, v.biome.fogDensity);
+    this.scene.fog = new THREE.FogExp2(v.fogColor, v.fogDensity);
+    this.scene.environment = getEnvironment();
+    v.iblOn = !!this.scene.environment;
 
     // Retículas: marco del hueco (pared) o elipse (suelo)
     this.reticle = new THREE.Group();
@@ -225,7 +228,7 @@ export class ARView {
     v.root.matrix.multiplyMatrices(this.anchorPose, local);
     v.root.matrixWorldNeedsUpdate = true;
     this.shadowCatcher.visible = this.surface === 'floor';
-    (this.scene.fog as THREE.FogExp2).density = this.game.village.biome.fogDensity / s * (this.surface === 'floor' ? 0.4 : 1);
+    (this.scene.fog as THREE.FogExp2).density = this.game.village.fogDensity / s * (this.surface === 'floor' ? 0.4 : 1);
   }
 
   update(dt: number, frame?: XRFrame) {
@@ -263,6 +266,7 @@ export class ARView {
     this.game.cameraLocal.copy(v.world.worldToLocal(new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld)));
     (this.scene.fog as THREE.FogExp2).color.copy(v.fogColor);
     if (this.placed) this.game.update(dt);
+    this.scene.environmentIntensity = this.game.village.envIntensity;
     this.renderer.render(this.scene, this.camera);
   }
 

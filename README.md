@@ -27,6 +27,15 @@ Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cá
 - **Interfaz** de madera y pergamino hecha a mano en CSS/SVG (sin imágenes ni emojis), tipografías IM Fell English SC y EB Garamond.
 - Guardado automático en el dispositivo y producción mientras no juegas (hasta 2 h).
 
+## Gráficos (fase 2)
+
+- **Materiales PBR** de Poly Haven (color, normales y ARM: oclusión y rugosidad) a 1K en calidad alta y 512 px en media/baja.
+- **Terreno con mezcla de capas** (hierba, tierra y roca triplanar en los taludes) teñidas por el bioma, sin repetición visible y con orillas mojadas.
+- **Iluminación por imagen (HDRI)**, sombras suaves y **postprocesado** en la maqueta: oclusión ambiental (N8AO), resplandor, tilt-shift de miniatura, tono fílmico ACES, viñeta y antialias SMAA.
+- **Burgo mucho más profundo:** hasta 8 excavaciones y 22 filas (antes 4 y 14), con terrazas anchas al fondo. El terreno llega 23 casillas detrás del muro.
+- **Valle lejano** en modo pared: campos de cultivo, bosques, río o lago según el bioma, el pueblo amurallado de Burgo Viejo con campanario, un castillo sobre un peñasco y montañas nevadas, todo con perspectiva aérea; de noche se encienden sus ventanas.
+- **Calidad gráfica** automática según el teléfono (Alta, Media o Baja), que puedes cambiar en **Burgo › Gráficos**.
+
 ## Multijugador asíncrono
 
 Entra con tu correo en **Burgo › Cuenta y vecinos** (sin contraseña: llega un enlace mágico). Tu burgo se guarda en la nube y aparece en el mapa de los demás. Envía duendes con mercancía a los burgos de otros jugadores: si allí hay mercado la venden y vuelven con oro (el anfitrión se lleva un 10 %). Los visitantes aparecen de verdad en tu burgo y firman en el libro de visitas. Detalles en [docs/GDD.md](docs/GDD.md#multijugador-asíncrono-supabase).
@@ -91,11 +100,13 @@ docs/GDD.md              Documento de diseño
 
 - Edificios fusionados en una sola malla por material; árboles, rocas, hierba y flores instanciados (una llamada de dibujo por tipo).
 - Duendes en 6 piezas con colores por vértice y un único material compartido.
-- Texturas generadas por código (sin descargas); el agua sólo genera triángulos donde hay agua.
+- Texturas fotográficas ligeras (JPEG, 512 px salvo en calidad alta) con versión procedural de respaldo; el agua sólo genera triángulos donde hay agua.
+- El valle lejano se construye sólo en modo pared, con una rejilla que se espacia con la distancia y árboles de pocos polígonos instanciados; la cantidad depende de la calidad gráfica.
+- Postprocesado, resolución de sombras y densidad de píxeles según la calidad (en RA no hay postprocesado).
 - Partículas (luciérnagas, nieve, hojas, humo, halos) calculadas por completo en la GPU.
 - Una sola luz con sombras, cuyo encuadre se adapta a la escala del burgo; densidad de píxeles limitada en móviles.
 - El motor de física se carga en paralelo durante la pantalla de carga.
 
 ## Recursos y licencias
 
-La geometría es **procedural y original** (generada por código). Las texturas de piedra, revoque, tejas, paja, madera, empedrado, tierra y ladrillo son fotográficas de [Poly Haven](https://polyhaven.com) con licencia **CC0**, reducidas a 512 px (ver `public/textures/LICENSE.md`); si alguna no carga, el juego usa su versión procedural. El sistema está preparado para sustituir piezas por modelos glTF libres (CC0) o generados por IA al final del proyecto. Tipografías: IM Fell English SC y EB Garamond (SIL Open Font License).
+La geometría es **procedural y original** (generada por código). Las texturas de piedra, revoque, tejas, paja, madera, empedrado, tierra y ladrillo son fotográficas de [Poly Haven](https://polyhaven.com) con licencia **CC0**, a 512 px y 1K, igual que el cielo HDRI (ver `public/textures/LICENSE.md`); si alguna no carga, el juego usa su versión procedural. El sistema está preparado para sustituir piezas por modelos glTF libres (CC0) o generados por IA al final del proyecto. Tipografías: IM Fell English SC y EB Garamond (SIL Open Font License).

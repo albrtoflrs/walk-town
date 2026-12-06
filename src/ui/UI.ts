@@ -1,7 +1,8 @@
 import { Game, Dialogue } from '../game/Game';
 import { RES_KEYS, RES_NAMES, Resources, ResKey, SaveData } from '../game/types';
 import { icon } from './icons';
-import { buildingDef, costFor } from '../data/buildings';
+import { buildingDef, costFor, EXPANSION_SALON } from '../data/buildings';
+import { quality, savedLevel, setSavedLevel, detectLevel, QUALITY_NAMES, QualityLevel } from '../gfx/quality';
 import { questById } from '../data/quests';
 import { WARDROBE, SLOT_NAMES, DYES, Slot } from '../data/wardrobe';
 import { PERSONALITY_NAMES, styleById } from '../data/styles';
@@ -413,7 +414,7 @@ export class UI {
     this.openSheet('Hacia lo profundo', () => {
       const n = g.save.expansions;
       if (n >= MAX_EXPANSIONS) return `<p class="lore">Tu burgo ya llega hasta el fondo de la pared. Más allá sólo hay roca y raíces antiguas.</p>`;
-      const need = n + 2;
+      const need = EXPANSION_SALON(n);
       return `<p class="lore">Excava la pared para que el burgo crezca hacia el fondo: ${rowsFor(n)} → ${rowsFor(n + 1)} filas de terreno edificable.</p>
         <dl class="kv"><dt>Excavaciones</dt><dd>${n} de ${MAX_EXPANSIONS}</dd><dt>Requiere</dt><dd>Salón del Burgo nivel ${need} ${g.salonLevel >= need ? '✓' : ''}</dd></dl>
         ${costHtml(g.expansionCost(), g.save.resources)}
@@ -436,11 +437,19 @@ export class UI {
       <div class="field"><label>Nombre del burgo</label><div class="name-edit"><input data-in="city" maxlength="32" value="${esc(g.save.cityName)}"><button class="btn wax" data-a="city">Rebautizar</button></div></div>
       <dl class="kv"><dt>Ubicación</dt><dd>${g.village.biome.name}</dd><dt>Población</dt><dd>${g.population()} duendes</dd><dt>Edificios</dt><dd>${g.save.buildings.length}</dd><dt>Viajes</dt><dd>${g.save.stats.visits}</dd></dl>
       <div class="row">${this.opts.ar ? `<button class="btn wood carved" data-a="replace">Recolocar burgo</button>` : ''}<button class="btn wood carved" data-a="menu">Volver al menú</button></div>
+      <div class="field"><label>Gráficos</label><div class="row">${(['auto', 'alto', 'medio', 'bajo'] as const).map((l) => `<button class="btn ${(savedLevel() ?? 'auto') === l ? 'wax' : 'wood carved'}" data-q="${l}">${l === 'auto' ? `Auto (${QUALITY_NAMES[detectLevel()]})` : QUALITY_NAMES[l]}</button>`).join('')}</div>
+      <p class="note">Ahora: ${QUALITY_NAMES[quality().level]}. El cambio se aplica al volver a abrir el burgo.</p></div>
       ${this.accountHtml()}`,
     (body) => {
       body.querySelector('[data-a="city"]')?.addEventListener('click', () => { g.renameCity((body.querySelector('[data-in="city"]') as HTMLInputElement).value); this.refresh(); });
       body.querySelector('[data-a="replace"]')?.addEventListener('click', () => { this.closeSheet(); this.opts.onReplace?.(); });
       body.querySelector('[data-a="menu"]')?.addEventListener('click', () => { g.persist(true); this.opts.onMenu(); });
+      body.querySelectorAll<HTMLElement>('[data-q]').forEach((b) => b.addEventListener('click', () => {
+        const l = b.dataset.q as QualityLevel | 'auto';
+        setSavedLevel(l === 'auto' ? null : l);
+        this.toast('Calidad guardada. Vuelve al menú y entra de nuevo para aplicarla.', 'info');
+        this.refresh();
+      }));
       this.bindAccount(body);
     });
   }

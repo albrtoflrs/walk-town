@@ -5,7 +5,7 @@ import { getMaterials } from './materials';
 import { GRID_X0, GRID_W, GRID_Z_FRONT, STAIRS, RAMP, tierOfRow, tierHeight } from './layout';
 
 /** Rows where a new terrace begins (the retaining wall sits on its front edge). */
-const BOUNDARIES = [3, 6, 8, 10, 12];
+const BOUNDARIES = STAIRS.map((s) => s.j);
 
 /**
  * Muros de contención de piedra entre terrazas, con un tramo de escalera en cada uno.

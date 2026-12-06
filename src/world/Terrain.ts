@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { Biome } from '../data/biomes';
 import { fbm, smoothstep, clamp, lerp } from '../util/random';
-import { TERRAIN_W, TERRAIN_D, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, FRONT_Z, STAIRS, RAMP, tierOfRow, tierHeight, LEDGE_GLSL, WALL_Z } from './layout';
+import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, FRONT_Z, STAIRS, RAMP, tierOfRow, tierHeight, LEDGE_GLSL, WALL_Z } from './layout';
 import { getTextures } from './textures';
 
 const SEG_X = 96;
-const SEG_Z = 88;
+const SEG_Z = 136;
+/** Codificación de la altura en la textura (8 bits): h = v * HEIGHT_RANGE + HEIGHT_MIN. */
+export const HEIGHT_MIN = -3;
+export const HEIGHT_RANGE = 18;
 const SKIRT_BOTTOM = -2.6;
 
 function distToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
@@ -14,14 +17,15 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
-function distToPolyline(px: number, pz: number, pts: number[][]) {
+export function distToPolyline(px: number, pz: number, pts: number[][]) {
   let d = Infinity;
   for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, distToSegment(px, pz, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]));
   return d;
 }
 
-const RIVER = [[-12.5, -9.6], [-6, -8.6], [0, -9.8], [6, -8.8], [9.6, -5.5], [9.9, 0], [10.2, 6], [10.6, 11.5]];
-const FALLS = [[-9.6, -11.5], [-9.2, -5], [-9.8, 2], [-9.4, 11.5]];
+// El río baja de las montañas del fondo, rodea el burgo por la derecha y sale hacia el observador.
+export const RIVER = [[-2.5, -23.5], [-3.6, -20.5], [-1.2, -17.4], [4.5, -16.6], [9.3, -13.2], [9.9, -6], [9.9, 0], [10.2, 6], [10.6, 11.5]];
+export const FALLS = [[-9.8, -23.5], [-9.3, -17], [-9.6, -11.5], [-9.2, -5], [-9.8, 2], [-9.4, 11.5]];
 
 /** Máscara de agua 0..1 por tipo de agua del bioma. */
 export function waterMask(b: Biome, x: number, z: number): number {
@@ -68,6 +72,59 @@ export function applyWallCut(mat: THREE.Material, key = 'cut') {
   mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + key;
 }
 
+/**
+ * Material del terreno: tres capas fotográficas en gris (hierba, tierra, roca) teñidas por el
+ * color del bioma (vértices), con roca triplanar en los taludes, antirrepetición y orillas mojadas.
+ */
+export function terrainMaterial(): THREE.MeshStandardMaterial {
+  const t = getTextures();
+  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  white.needsUpdate = true;
+  const arm = (s: { arm?: THREE.Texture }) => s.arm ?? white;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: t.grass.normalMap, normalScale: new THREE.Vector2(1, 1) });
+  const u = {
+    tGrass: { value: t.grass.map }, tGrassN: { value: t.grass.normalMap }, tGrassA: { value: arm(t.grass) },
+    tDirt: { value: t.dirt.map }, tDirtN: { value: t.dirt.normalMap }, tDirtA: { value: arm(t.dirt) },
+    tRock: { value: t.rock.map }, tRockN: { value: t.rock.normalMap }, tRockA: { value: arm(t.rock) },
+    uWater: { value: WATER_LEVEL },
+  };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'attribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec3 vTPos;\nvarying vec3 vTNor;\n' + sh.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      `#include <worldpos_vertex>
+      vSplat = splat; vTPos = transformed; vTNor = objectNormal;`,
+    );
+    sh.fragmentShader = `uniform sampler2D tGrass, tGrassN, tGrassA, tDirt, tDirtN, tDirtA, tRock, tRockN, tRockA;
+      uniform float uWater;
+      varying vec3 vSplat; varying vec3 vTPos; varying vec3 vTNor;
+      const float SG = 0.42, SD = 0.33, SR = 0.22;
+      vec3 tri(vec3 an) { an = pow(an, vec3(4.0)); return an / (an.x + an.y + an.z); }
+      ` + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+        vec3 wS = vSplat / max(vSplat.x + vSplat.y + vSplat.z, 1e-3);
+        vec2 p = vec2(vTPos.x, -vTPos.z); // = vNormalMapUv
+        // Hierba a dos escalas (rompe la repetición) y tierra
+        float g = mix(texture2D(tGrass, p * SG).r, texture2D(tGrass, p * SG * 0.27 + 0.37).r, 0.4);
+        float d = texture2D(tDirt, p * SD).r;
+        vec3 an = tri(abs(normalize(vTNor)));
+        float r = texture2D(tRock, vTPos.zy * SR).r * an.x + texture2D(tRock, p * SR).r * an.y + texture2D(tRock, vTPos.xy * SR).r * an.z;
+        float detail = g * wS.x + d * wS.y + r * wS.z;
+        // Variación de tono a gran escala (manchas de luz y sombra en el prado)
+        float macro = texture2D(tGrass, p * 0.031).r;
+        diffuseColor.rgb *= detail * 2.0 * (0.86 + macro * 0.28);
+        float wet = smoothstep(uWater + 0.4, uWater + 0.03, vTPos.y);
+        diffuseColor.rgb *= 1.0 - wet * 0.38;`)
+      .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', `
+        vec3 mapN = (texture2D(tGrassN, vNormalMapUv * SG).xyz * wS.x + texture2D(tDirtN, vNormalMapUv * SD).xyz * wS.y + texture2D(tRockN, vNormalMapUv * SR).xyz * wS.z) * 2.0 - 1.0;`)
+      .replace('#include <roughnessmap_fragment>', `
+        float roughnessFactor = roughness * (texture2D(tGrassA, vNormalMapUv * SG).g * wS.x + texture2D(tDirtA, vNormalMapUv * SD).g * wS.y + texture2D(tRockA, vNormalMapUv * SR).g * wS.z);
+        roughnessFactor = mix(roughnessFactor, 0.25, wet * 0.8);`);
+  };
+  mat.customProgramCacheKey = () => 'terrain-splat';
+  return mat;
+}
+
 export class Terrain {
   readonly mesh: THREE.Mesh;
   readonly skirt: THREE.Mesh;
@@ -77,20 +134,12 @@ export class Terrain {
 
   constructor(private biome: Biome, private rows: number) {
     const t = getTextures();
-    const map = t.ground.map.clone();
-    map.repeat.set(7, 7);
-    map.needsUpdate = true;
-    const nmap = t.ground.normalMap.clone();
-    nmap.repeat.set(7, 7);
-    nmap.needsUpdate = true;
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: nmap, roughness: 0.95 });
+    this.material = terrainMaterial();
     applyWallCut(this.material);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.receiveShadow = true;
     this.mesh.name = 'terrain';
-    const soil = t.soil.map.clone();
-    soil.needsUpdate = true;
-    this.skirt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: soil, normalMap: t.soil.normalMap, vertexColors: true, roughness: 1 }));
+    this.skirt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: t.soil.map, normalMap: t.soil.normalMap, aoMap: t.soil.arm ?? null, roughnessMap: t.soil.arm ?? null, vertexColors: true, roughness: 1 }));
     this.skirt.receiveShadow = true;
     applyWallCut(this.skirt.material as THREE.Material);
     this.rebuild(rows);
@@ -135,6 +184,8 @@ export class Terrain {
     const inside = (n - 0.5) * 0.12;
     let hill = b.hill * smoothstep(0.2, 5.5, d) * (0.45 + n * 1.1) + detail * 0.25 * smoothstep(0, 2, d);
     if (b.waterKind === 'sea') hill *= smoothstep(-10.5, -6, x) * 0.6 + 0.4; // los acantilados bajan al mar
+    // Detrás del burgo las colinas se abren hacia el valle (se ve el paisaje lejano); a los lados siguen altas.
+    hill *= 1 - 0.55 * smoothstep(3, 12, dz) * (1 - smoothstep(5, 11, Math.abs(x)));
     const base = lerp(this.tierBase(x, z), this.tierSmooth(z), smoothstep(0.3, 2.5, d));
     let h = base + lerp(inside, hill, smoothstep(0, 1.2, d));
     const w = waterMask(b, x, z) * smoothstep(0.4, 1.6, d);
@@ -147,6 +198,7 @@ export class Terrain {
     const b = this.biome;
     const geo = new THREE.PlaneGeometry(TERRAIN_W, TERRAIN_D, SEG_X, SEG_Z);
     geo.rotateX(-Math.PI / 2);
+    geo.translate(0, 0, TERRAIN_CZ);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const h = this.rawHeight(pos.getX(i), pos.getZ(i));
@@ -157,6 +209,8 @@ export class Terrain {
     // Colores por pendiente/altura
     const nor = geo.attributes.normal;
     const colors = new Float32Array(pos.count * 3);
+    const splat = new Float32Array(pos.count * 3);
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
     const cG = new THREE.Color(b.grass), cGD = new THREE.Color(b.grassDry), cD = new THREE.Color(b.dirt), cR = new THREE.Color(b.rock), cP = new THREE.Color(b.peak);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
@@ -168,8 +222,16 @@ export class Terrain {
       c.lerp(cR, smoothstep(0.12, 0.35, slope));
       c.lerp(cP, smoothstep(b.hill * 0.55, b.hill * 0.95, y) * 0.9);
       colors.set([c.r, c.g, c.b], i * 3);
+      // Capas de textura: roca en pendientes, tierra en orillas y claros, hierba en el resto
+      const patches = fbm(x * 0.42 + 7, z * 0.42 - 3, 3, b.seed + 11);
+      const rock = smoothstep(0.1, 0.32, slope);
+      const dirt = Math.max(smoothstep(0.3, 0.06, y - WATER_LEVEL), smoothstep(0.6, 0.72, patches) * 0.8) * (1 - rock);
+      splat.set([Math.max(0, 1 - rock - dirt), dirt, rock], i * 3);
+      // UV = coordenadas de aldea (el shader escala cada capa por separado)
+      uv.setXY(i, x, -z); // v hacia el fondo, como las UV estándar (orientación del normal map)
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('splat', new THREE.BufferAttribute(splat, 3));
     this.mesh.geometry.dispose();
     this.mesh.geometry = geo;
     this.buildSkirt();
@@ -179,11 +241,11 @@ export class Terrain {
   /** Corte lateral del diorama (estratos de tierra) visible en el piso y a través del hueco de la pared. */
   private buildSkirt() {
     const pts: [number, number][] = [];
-    const hw = TERRAIN_W / 2, hd = TERRAIN_D / 2;
-    for (let i = 0; i <= SEG_X; i++) pts.push([-hw + (TERRAIN_W * i) / SEG_X, hd]);
-    for (let i = 1; i <= SEG_Z; i++) pts.push([hw, hd - (TERRAIN_D * i) / SEG_Z]);
-    for (let i = 1; i <= SEG_X; i++) pts.push([hw - (TERRAIN_W * i) / SEG_X, -hd]);
-    for (let i = 1; i <= SEG_Z; i++) pts.push([-hw, -hd + (TERRAIN_D * i) / SEG_Z]);
+    const hw = TERRAIN_W / 2, zf = TERRAIN_CZ + TERRAIN_D / 2, zb = TERRAIN_CZ - TERRAIN_D / 2;
+    for (let i = 0; i <= SEG_X; i++) pts.push([-hw + (TERRAIN_W * i) / SEG_X, zf]);
+    for (let i = 1; i <= SEG_Z; i++) pts.push([hw, zf - (TERRAIN_D * i) / SEG_Z]);
+    for (let i = 1; i <= SEG_X; i++) pts.push([hw - (TERRAIN_W * i) / SEG_X, zb]);
+    for (let i = 1; i <= SEG_Z; i++) pts.push([-hw, zb + (TERRAIN_D * i) / SEG_Z]);
     const positions: number[] = [];
     const uvs: number[] = [];
     const cols: number[] = [];
@@ -221,7 +283,7 @@ export class Terrain {
     const w = SEG_X + 1, h = SEG_Z + 1;
     const data = new Uint8Array(w * h * 4);
     for (let i = 0; i < w * h; i++) {
-      const v = clamp((this.heights[i] + 3) / 8, 0, 1) * 255;
+      const v = clamp((this.heights[i] - HEIGHT_MIN) / HEIGHT_RANGE, 0, 1) * 255;
       data[i * 4] = v;
       data[i * 4 + 3] = 255;
     }
@@ -235,7 +297,7 @@ export class Terrain {
   /** Altura del terreno (bilineal) en coordenadas de aldea. */
   getHeight(x: number, z: number): number {
     const fx = clamp(((x + TERRAIN_W / 2) / TERRAIN_W) * SEG_X, 0, SEG_X);
-    const fz = clamp(((z + TERRAIN_D / 2) / TERRAIN_D) * SEG_Z, 0, SEG_Z);
+    const fz = clamp(((z - TERRAIN_CZ + TERRAIN_D / 2) / TERRAIN_D) * SEG_Z, 0, SEG_Z);
     const x0 = Math.min(Math.floor(fx), SEG_X - 1), z0 = Math.min(Math.floor(fz), SEG_Z - 1);
     const tx = fx - x0, tz = fz - z0;
     const W = SEG_X + 1;

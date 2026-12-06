@@ -3,7 +3,7 @@ import { Biome, TreeKind } from '../data/biomes';
 import { MeshBuilder, CYL, CYL6, CONE, ICO, SPHERE, jitter } from '../util/geom';
 import { Rng } from '../util/random';
 import { Terrain } from './Terrain';
-import { TERRAIN_W, TERRAIN_D, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, isCut, wallCut, WALL_Z } from './layout';
+import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, isCut, wallCut, WALL_Z } from './layout';
 
 export const windUniform = { value: 0 };
 
@@ -152,14 +152,14 @@ export class Vegetation {
     };
     const variants = new Map<TreeKind, THREE.BufferGeometry[]>();
     const placements = new Map<string, THREE.Matrix4[]>();
-    const count = Math.round(150 * b.treeDensity);
+    const count = Math.round(230 * b.treeDensity);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
     let tries = 0, placed = 0;
     const taken: [number, number][] = [];
     while (placed < count && tries < count * 12) {
       tries++;
       const x = rng.range(-TERRAIN_W / 2 + 0.6, TERRAIN_W / 2 - 0.6);
-      const z = rng.range(-TERRAIN_D / 2 + 0.6, TERRAIN_D / 2 - 0.6);
+      const z = TERRAIN_CZ + rng.range(-TERRAIN_D / 2 + 0.6, TERRAIN_D / 2 - 0.6);
       if (!outsideGrid(x, z, 0.9)) continue;
       // En la pared: nada de árboles en la repisa (taparían el burgo) ni flotando delante del muro
       if (wallCut.on && z > WALL_Z - 2.2) continue;
@@ -167,6 +167,9 @@ export class Vegetation {
       if (h < WATER_LEVEL + 0.15 || terrain.slope(x, z) > 1.1) continue;
       // Menos árboles delante para no tapar la vista de la aldea
       if (z > GRID_Z_FRONT + 0.5 && rng.chance(0.75)) continue;
+      // Y un claro justo detrás de la última terraza, para que se vea el fondo del valle
+      // y un pasillo de prados detrás, con árboles sueltos, que deja ver el fondo
+      if (z < zBack && Math.abs(x) < 8.5 && rng.chance(z > zBack - 3.5 ? 0.8 : 0.94)) continue;
       if (taken.some(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 < 0.9)) continue;
       taken.push([x, z]);
       const kind = pickKind();
@@ -197,8 +200,8 @@ export class Vegetation {
     rockGeo.add('v', jitter(new THREE.DodecahedronGeometry(0.5, 1), 0.12, 5), 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, b.rock);
     const rockG = rockGeo.buildGeometry();
     const rocks: THREE.Matrix4[] = [];
-    for (let i = 0; i < 60; i++) {
-      const x = rng.range(-TERRAIN_W / 2 + 0.4, TERRAIN_W / 2 - 0.4), z = rng.range(-TERRAIN_D / 2 + 0.4, TERRAIN_D / 2 - 0.4);
+    for (let i = 0; i < 90; i++) {
+      const x = rng.range(-TERRAIN_W / 2 + 0.4, TERRAIN_W / 2 - 0.4), z = TERRAIN_CZ + rng.range(-TERRAIN_D / 2 + 0.4, TERRAIN_D / 2 - 0.4);
       if (!outsideGrid(x, z, 0.5) || isCut(x, z, 0.5)) continue;
       const sc = rng.range(0.25, 0.9);
       q.setFromEuler(new THREE.Euler(rng.next(), rng.next() * 6, rng.next()));
@@ -221,14 +224,14 @@ export class Vegetation {
     flower.add('v', new THREE.CylinderGeometry(0.01, 0.01, 0.3, 3), 0, 0.15, 0, 0, 0, 0, 1, 1, 1, 0, 0x4a7a2a);
     flower.add('v', ICO, 0, 0.3, 0, 0, 0, 0, 0.1, 0.06, 0.1, 0, 0xffffff);
     const flowerG = flower.buildGeometry();
-    const nT = Math.round(1100 * b.grassTufts);
+    const nT = Math.round(1600 * b.grassTufts);
     const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     windify(grassMat, 0.15, 0.0);
     const tufts = new THREE.InstancedMesh(tuftG, grassMat, nT);
     const flowers = new THREE.InstancedMesh(flowerG, grassMat, Math.round(nT * 0.25));
     let ti = 0, fi = 0;
     for (let i = 0; i < nT * 3 && (ti < nT || fi < flowers.count); i++) {
-      const x = rng.range(-TERRAIN_W / 2 + 0.2, TERRAIN_W / 2 - 0.2), z = rng.range(-TERRAIN_D / 2 + 0.2, TERRAIN_D / 2 - 0.2);
+      const x = rng.range(-TERRAIN_W / 2 + 0.2, TERRAIN_W / 2 - 0.2), z = TERRAIN_CZ + rng.range(-TERRAIN_D / 2 + 0.2, TERRAIN_D / 2 - 0.2);
       if (!outsideGrid(x, z, 0.05) || isCut(x, z, 0.15)) continue;
       const h = terrain.getHeight(x, z);
       if (h < WATER_LEVEL + 0.05 || terrain.slope(x, z) > 0.7) continue;

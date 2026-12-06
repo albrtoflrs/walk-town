@@ -4,6 +4,8 @@ import { Game } from '../game/Game';
 import { particleViewport } from '../world/Particles';
 import { el } from '../ui/UI';
 import { icon } from '../ui/icons';
+import { Post } from '../gfx/Post';
+import { getEnvironment } from '../gfx/env';
 
 /**
  * Vista sin cámara: el burgo como maqueta sobre la mesa o incrustado en una pared pintada.
@@ -21,14 +23,18 @@ export class MaquetaView {
   private savedCam = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
   private focus: { kind: 'goblin' | 'building'; id: string } | null = null;
   private focusT = 0;
+  private post: Post;
 
   constructor(private renderer: THREE.WebGLRenderer, private game: Game, private uiRoot: HTMLElement) {
     const v = game.village;
     game.setPlaceMode(game.save.mode === 'wall' ? 'wall' : 'floor', false);
     v.setScale(1);
     this.scene.add(v.root);
-    this.scene.fog = new THREE.FogExp2(v.fogColor, v.biome.fogDensity);
-    this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+    this.scene.fog = new THREE.FogExp2(v.fogColor, v.fogDensity);
+    this.scene.environment = getEnvironment();
+    this.scene.background = backdropTexture();
+    v.iblOn = !!this.scene.environment;
+    this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 800);
     const wall = game.save.mode === 'wall';
     // Encuadre según la orientación de la pantalla: en pared se ve el marco completo
     const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) * (innerWidth / innerHeight));
@@ -58,6 +64,7 @@ export class MaquetaView {
     this.shadowCatcher.visible = !wall;
     v.world.add(this.shadowCatcher);
 
+    this.post = new Post(renderer, this.scene, this.camera);
     document.body.classList.add('maqueta');
     const c = renderer.domElement;
     c.addEventListener('pointerdown', this.onDown);
@@ -83,6 +90,7 @@ export class MaquetaView {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight, false);
+    this.post?.setSize(innerWidth, innerHeight);
     particleViewport.value = innerHeight * this.renderer.getPixelRatio();
   };
 
@@ -127,6 +135,7 @@ export class MaquetaView {
   update(dt: number) {
     const v = this.game.village;
     (this.scene.fog as THREE.FogExp2).color.copy(v.fogColor);
+    (this.scene.fog as THREE.FogExp2).density = v.fogDensity;
     if (this.follow) {
       const g = this.game.goblin(this.follow);
       if (g && g.model.root.visible) {
@@ -155,7 +164,9 @@ export class MaquetaView {
     }
     this.game.cameraLocal.copy(v.world.worldToLocal(this.camera.position.clone()));
     this.game.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.scene.environmentIntensity = v.envIntensity;
+    this.post.setMiniature(!this.follow);
+    this.post.render(dt);
   }
 
   dispose() {
@@ -165,7 +176,25 @@ export class MaquetaView {
     c.removeEventListener('pointermove', this.onMove);
     removeEventListener('resize', this.onResize);
     this.controls.dispose();
+    this.post.dispose();
+    (this.scene.background as THREE.Texture | null)?.dispose();
     this.followBtn.remove();
     document.body.classList.remove('maqueta');
   }
+}
+
+/** Fondo de la maqueta: el mismo degradado cálido de la página (el postprocesado no deja ver el CSS detrás). */
+function backdropTexture(): THREE.Texture {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#3a2a1c');
+  g.addColorStop(0.55, '#1a110b');
+  g.addColorStop(1, '#0d0805');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 256);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

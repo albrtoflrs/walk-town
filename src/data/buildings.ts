@@ -41,4 +41,6 @@ export function costFor(def: BuildingDef, level: number): Partial<Resources> {
   return out;
 }
 
-export const EXPANSION_COST = (n: number): Partial<Resources> => ({ madera: 40 + n * 40, piedra: 30 + n * 40, oro: 10 + n * 25 });
+export const EXPANSION_COST = (n: number): Partial<Resources> => ({ madera: 40 + n * 40, piedra: 30 + n * 40 + (n >= 4 ? (n - 3) * 30 : 0), oro: 10 + n * 25 });
+/** Nivel del Salón del Burgo que pide la excavación número n+1 (el salón llega a nivel 4). */
+export const EXPANSION_SALON = (n: number) => Math.min(4, 2 + Math.floor(n / 2));

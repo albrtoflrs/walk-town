@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Particle } from '../data/biomes';
-import { TERRAIN_W, TERRAIN_D } from './layout';
+import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ } from './layout';
 
 export const particleViewport = { value: 800 };
 
@@ -32,7 +32,7 @@ export function ambientParticles(kind: Particle, count = 220): THREE.Points {
     transparent: true,
     depthWrite: false,
     blending: c.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-    uniforms: { uTime: { value: 0 }, uViewport: particleViewport, uColor: { value: new THREE.Color(c.color) }, uSize: { value: c.size }, uMode: { value: c.mode }, uNight: { value: 0 }, uBox: { value: new THREE.Vector3(TERRAIN_W, 6, TERRAIN_D) } },
+    uniforms: { uTime: { value: 0 }, uViewport: particleViewport, uColor: { value: new THREE.Color(c.color) }, uSize: { value: c.size }, uMode: { value: c.mode }, uNight: { value: 0 }, uBox: { value: new THREE.Vector3(TERRAIN_W, 6, TERRAIN_D * 0.8) } },
     vertexShader: COMMON_VERT + /* glsl */ `
       uniform float uTime, uSize, uMode; uniform vec3 uBox;
       attribute float seed; varying float vA; varying float vSeed;
@@ -84,6 +84,7 @@ export function ambientParticles(kind: Particle, count = 220): THREE.Points {
   pts.frustumCulled = false;
   pts.renderOrder = 5;
   pts.name = 'ambient';
+  pts.position.z = TERRAIN_CZ + TERRAIN_D * 0.1; // la mitad delantera del terreno, donde está el burgo
   return pts;
 }
 
