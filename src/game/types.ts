@@ -33,7 +33,18 @@ export interface GoblinData {
   friendship: number;
   homeId?: string;
   jobId?: string;
-  away?: { city: string; until: number };
+  away?: TripState;
+}
+
+/** Viaje en curso. `visitId` existe si el destino es el burgo real de otro jugador. */
+export interface TripState {
+  city: string;
+  until: number;
+  cityName?: string;
+  ruler?: string;
+  visitId?: string;
+  cargo?: Partial<Resources>;
+  result?: { outcome?: string; payment?: number; cargo?: Partial<Resources>; burgo?: string; ruler?: string };
 }
 
 export interface QuestState {

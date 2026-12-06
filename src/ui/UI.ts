@@ -1,5 +1,5 @@
 import { Game, Dialogue } from '../game/Game';
-import { RES_KEYS, Resources, ResKey } from '../game/types';
+import { RES_KEYS, RES_NAMES, Resources, ResKey, SaveData } from '../game/types';
 import { icon } from './icons';
 import { buildingDef, costFor } from '../data/buildings';
 import { questById } from '../data/quests';
@@ -8,6 +8,7 @@ import { PERSONALITY_NAMES, styleById } from '../data/styles';
 import { speciesById } from '../data/species';
 import { NEIGHBORS } from '../data/neighbors';
 import { MAX_EXPANSIONS, rowsFor } from '../world/layout';
+import { cloud, cloudError, CloudNeighbor, CloudVisitor, de } from '../net/cloud';
 
 export function el<T extends HTMLElement = HTMLElement>(html: string): T {
   const t = document.createElement('template');
@@ -27,7 +28,16 @@ export interface UIOptions {
   onMenu: () => void;
   onReplace?: () => void;
   onEnter?: (goblinId: string) => void;
+  /** Cambiar al burgo guardado en la nube. */
+  onLoadSave?: (save: SaveData) => void;
 }
+
+const CARGO_KEYS: ResKey[] = ['madera', 'piedra', 'comida', 'cristal'];
+const CARGO_VALUE: Partial<Record<ResKey, number>> = { madera: 0.5, piedra: 0.6, comida: 0.4, cristal: 4 };
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  return m < 1 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`;
+};
 
 /** HUD, hojas de pergamino, diálogos y avisos. */
 export class UI {
@@ -99,7 +109,10 @@ export class UI {
     this.updateResources();
     this.updateCity();
     this.updateBadge();
+    this.offCloud = cloud.onChange(() => this.refresh());
+    if (cloud.conflict) setTimeout(() => this.toast('Tu cuenta tiene otro burgo guardado. Abre «Burgo» para elegir cuál conservar.', 'info'), 2500);
   }
+  private offCloud: () => void;
 
   private lastSelectionPanel: (() => void) | null = null;
 
@@ -248,6 +261,7 @@ export class UI {
     const g = this.game;
     const gob = g.goblin(id);
     if (!gob) return;
+    if (gob.guest) return this.openGuest(id);
     const d = gob.data;
     const tabs = [{ id: 'ficha', label: 'Ficha', sel: tab === 'ficha' }, { id: 'ropa', label: 'Vestuario', sel: tab === 'ropa' }, { id: 'hablar', label: 'Hablar', sel: false }];
     const onTab = (t: string) => (t === 'hablar' ? this.talk(id) : this.openGoblin(id, t as 'ficha' | 'ropa'));
@@ -260,7 +274,7 @@ export class UI {
           <p class="lore">${styleById(d.styleId).name} · ${speciesById(d.species).name} · ${PERSONALITY_NAMES[d.personality]}</p>
           <dl class="kv">${meter('Saciedad', d.hunger)}${meter('Energía', d.energy)}${meter('Ánimo', d.mood)}${meter('Amistad', d.friendship)}
           <dt>Hogar</dt><dd>${home}</dd><dt>Oficio</dt><dd>${job}</dd>
-          ${d.away ? `<dt>Viaje</dt><dd>En ${NEIGHBORS.find((n) => n.id === d.away!.city)?.name}</dd>` : ''}</dl>
+          ${d.away ? `<dt>Viaje</dt><dd>En ${esc(g.tripName(d))}</dd>` : ''}</dl>
           <div class="row"><button class="btn wood carved" data-a="talk">Hablar</button><button class="btn wood carved" data-a="trip" ${d.away ? 'disabled' : ''}>Enviar de viaje</button></div>
           ${!this.opts.ar && this.opts.onEnter ? `<div class="row"><button class="btn ghost" data-a="enter">Entrar al burgo con ${esc(d.name.split(' ')[0])}</button></div>` : ''}`;
       }
@@ -277,7 +291,7 @@ export class UI {
       body.querySelector('[data-a="name"]')?.addEventListener('click', () => g.rename(id, (body.querySelector('input') as HTMLInputElement).value));
       body.querySelector('input')?.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') g.rename(id, (e.target as HTMLInputElement).value); });
       body.querySelector('[data-a="talk"]')?.addEventListener('click', () => this.talk(id));
-      body.querySelector('[data-a="trip"]')?.addEventListener('click', () => { g.sendTrip(id); this.closeSheet(); });
+      body.querySelector('[data-a="trip"]')?.addEventListener('click', () => this.openTrip(id));
       body.querySelector('[data-a="enter"]')?.addEventListener('click', () => { this.sheet.classList.remove('open'); this.opts.onEnter?.(id); });
       body.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => { this.wardrobeSlot = b.getAttribute('data-slot') as Slot; this.openGoblin(id, 'ropa'); }));
       body.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => g.setGarment(id, this.wardrobeSlot, b.getAttribute('data-item')!)));
@@ -287,10 +301,90 @@ export class UI {
     this.lastSelectionPanel = this.current;
   }
 
+  /** Ficha de un visitante de otro jugador. */
+  private openGuest(id: string) {
+    const gob = this.game.goblin(id);
+    if (!gob?.guest) return;
+    const gu = gob.guest;
+    const d = gob.data;
+    this.openSheet(d.name, () => `<p class="lore">Viajero de <b>${esc(gu.from)}</b>, el burgo ${esc(de(gu.ruler))}.</p>
+      <dl class="kv"><dt>Estilo</dt><dd>${styleById(d.styleId).name}</dd><dt>Carácter</dt><dd>${PERSONALITY_NAMES[d.personality]}</dd>
+      ${Object.keys(gu.cargo).length ? `<dt>Carga</dt><dd>${Object.entries(gu.cargo).map(([k, n]) => `${n} de ${k}`).join(', ')}</dd>` : ''}</dl>
+      ${gu.note ? `<blockquote class="letter">«${esc(gu.note)}»</blockquote>` : ''}
+      <div class="row"><button class="btn wood carved" data-a="talk">Hablar</button></div>
+      <p class="note">Se quedará un rato y luego volverá a su burgo.</p>`,
+    (body) => body.querySelector('[data-a="talk"]')?.addEventListener('click', () => this.talk(id)));
+    this.lastSelectionPanel = this.current;
+  }
+
+  // ------------------------------------------------------------ viajes
+  private trip = { goblin: '', dest: '', cargo: {} as Partial<Record<ResKey, number>>, note: '', list: null as CloudNeighbor[] | null, loading: false, error: '', busy: false };
+
+  /** Elegir destino (burgos reales o de cuento) y la carga para vender. */
+  openTrip(id: string) {
+    const g = this.game;
+    const gob = g.goblin(id);
+    if (!gob) return;
+    const t = this.trip;
+    Object.assign(t, { goblin: id, dest: '', cargo: {}, note: '', list: null, loading: cloud.signedIn, error: '', busy: false });
+    const first = esc(gob.data.name.split(' ')[0]);
+    if (cloud.signedIn) cloud.neighbors(12).then((l) => { t.list = l; }).catch((e) => { t.error = cloudError(e); }).finally(() => { t.loading = false; if (t.goblin === id) this.refresh(); });
+    const total = () => CARGO_KEYS.reduce((a, k) => a + (t.cargo[k] ?? 0), 0);
+    const render = () => {
+      const real = t.list ?? [];
+      const dest = real.find((n) => n.id === t.dest);
+      const card = (sel: boolean, idv: string, name: string, sub: string, tale = false) => `<button class="dest ${sel ? 'sel' : ''} ${tale ? 'tale' : ''}" data-d="${idv}"><b>${name}</b><small>${sub}</small></button>`;
+      let html = `<p class="lore">¿Adónde viaja ${first}?</p>`;
+      if (cloud.enabled) {
+        html += `<div class="field"><label>Burgos de otros jugadores</label>`;
+        if (!cloud.signedIn) html += `<p class="note">Entra con tu cuenta (Burgo › Cuenta y vecinos) para visitar burgos de verdad y vender en sus mercados.</p>`;
+        else if (t.loading) html += `<p class="note">Buscando caminos…</p>`;
+        else if (t.error) html += `<p class="note">${esc(t.error)}</p>`;
+        else if (!real.length) html += `<p class="note">Aún no hay burgos vecinos abiertos. ¡Invita a alguien a fundar el suyo!</p>`;
+        else html += `<div class="dests">${real.map((n) => card(n.id === t.dest, n.id, esc(n.name), `${esc(de(n.ruler))} · ${n.population} duendes${n.has_market ? ' · <i class="mk">mercado</i>' : ''}`)).join('')}</div>`;
+        html += `</div>`;
+      }
+      html += `<div class="field"><label>Burgos de cuento</label><div class="dests">${NEIGHBORS.map((n) => card(n.id === t.dest, n.id, n.name, `en ${n.ruler}`, true)).join('')}</div></div>`;
+      if (dest) {
+        const r = g.save.resources;
+        const value = CARGO_KEYS.reduce((a, k) => a + (t.cargo[k] ?? 0) * (CARGO_VALUE[k] ?? 0), 0);
+        html += `<div class="field"><label>Carga para vender (máx. 80)</label>${CARGO_KEYS.map((k) => `<div class="stepper"><span class="ic">${icon(k)}</span><span class="grow">${RES_NAMES[k]} <small>(${Math.floor(r[k])})</small></span><button class="btn wood" data-c="${k}" data-n="-1" aria-label="Menos">−</button><b>${t.cargo[k] ?? 0}</b><button class="btn wood" data-c="${k}" data-n="1" aria-label="Más">+</button></div>`).join('')}
+          <p class="note">${dest.has_market ? (value > 0 ? `Si lo vende todo, traerá unas ${Math.ceil(value * 1.25) + 2} monedas de oro.` : 'Su mercado compra madera, piedra, comida y cristal.') : 'Ese burgo no tiene mercado: la carga volverá contigo.'}</p></div>
+          <div class="field"><label>Mensaje para ${esc(dest.ruler)}</label><input class="letter-in" data-in="note" maxlength="140" placeholder="Opcional" value="${esc(t.note)}"></div>`;
+      }
+      html += `<div class="row"><button class="btn wax" data-a="go" ${!t.dest || t.busy ? 'disabled' : ''}>${t.busy ? 'Preparando el hatillo…' : 'Partir'}</button></div>`;
+      return html;
+    };
+    const bind = (body: HTMLElement) => {
+      body.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { t.dest = b.getAttribute('data-d')!; this.refresh(); }));
+      body.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => {
+        const k = b.getAttribute('data-c') as ResKey;
+        const step = k === 'cristal' ? 1 : 5;
+        const cur = t.cargo[k] ?? 0;
+        const max = Math.min(50, Math.floor(g.save.resources[k]), cur + 80 - total());
+        t.cargo[k] = Math.max(0, Math.min(max, cur + Number(b.getAttribute('data-n')) * step));
+        this.refresh();
+      }));
+      body.querySelector('[data-in="note"]')?.addEventListener('input', (e) => { t.note = (e.target as HTMLInputElement).value; });
+      body.querySelector('[data-a="go"]')?.addEventListener('click', async () => {
+        if (!t.dest || t.busy) return;
+        const real = t.list?.find((n) => n.id === t.dest);
+        const tale = NEIGHBORS.find((n) => n.id === t.dest);
+        t.busy = true;
+        this.refresh();
+        const ok = await g.sendTrip(id, real ? { kind: 'cloud', id: real.id, name: real.name, ruler: real.ruler, hasMarket: real.has_market } : { kind: 'tale', id: tale!.id, name: tale!.name, ruler: tale!.ruler }, real ? { ...t.cargo } : {}, t.note);
+        t.busy = false;
+        if (ok) this.closeSheet();
+        else this.refresh();
+      });
+    };
+    this.openSheet(`Viaje de ${gob.data.name.split(' ')[0]}`, render, bind);
+  }
+
   openGoblins() {
     const g = this.game;
     this.openSheet(`Duendes de ${g.save.cityName}`, () => `<div class="gob-list">${g.save.goblins.map((d) => {
-      const job = d.away ? `de viaje a ${NEIGHBORS.find((n) => n.id === d.away!.city)?.name}` : d.jobId ? `trabaja en ${buildingDef(g.village.buildings.get(d.jobId)?.data.type ?? 'cabana').name.toLowerCase()}` : 'sin oficio';
+      const job = d.away ? `de viaje a ${esc(g.tripName(d))}` : d.jobId ? `trabaja en ${buildingDef(g.village.buildings.get(d.jobId)?.data.type ?? 'cabana').name.toLowerCase()}` : 'sin oficio';
       const q = g.save.quests.find((x) => x.giver === d.id && x.status === 'offered');
       return `<button class="gob-row" data-g="${d.id}"><span class="dot" style="background:${hex(d.skin)}"></span><span class="grow"><b>${esc(d.name)}${q ? ' ·  !' : ''}</b><small>${PERSONALITY_NAMES[d.personality]} · ${job}</small></span></button>`;
     }).join('')}</div><p class="note">Vivienda: ${g.population()} de ${g.housing()} camas. Construye cabañas para atraer vecinos.</p>`, (body) => {
@@ -327,18 +421,102 @@ export class UI {
     }, (body) => body.querySelector('[data-a="exp"]')?.addEventListener('click', () => { g.expand(); this.refresh(); }));
   }
 
+  private acct = { email: '', code: '', sent: false, busy: false, msg: '', book: null as CloudVisitor[] | null, bookFor: '' };
+
   openSettings() {
     const g = this.game;
+    const a = this.acct;
+    a.msg = '';
+    if (cloud.signedIn && a.bookFor !== cloud.user!.id) {
+      a.bookFor = cloud.user!.id;
+      a.book = null;
+      cloud.recentVisitors(168).then((b) => { a.book = b; this.refresh(); }).catch(() => { a.book = []; this.refresh(); });
+    }
     this.openSheet(g.save.cityName, () => `
-      <div class="field"><label>Nombre del burgo</label><div class="name-edit"><input maxlength="32" value="${esc(g.save.cityName)}"><button class="btn wax" data-a="city">Rebautizar</button></div></div>
+      <div class="field"><label>Nombre del burgo</label><div class="name-edit"><input data-in="city" maxlength="32" value="${esc(g.save.cityName)}"><button class="btn wax" data-a="city">Rebautizar</button></div></div>
       <dl class="kv"><dt>Ubicación</dt><dd>${g.village.biome.name}</dd><dt>Población</dt><dd>${g.population()} duendes</dd><dt>Edificios</dt><dd>${g.save.buildings.length}</dd><dt>Viajes</dt><dd>${g.save.stats.visits}</dd></dl>
       <div class="row">${this.opts.ar ? `<button class="btn wood carved" data-a="replace">Recolocar burgo</button>` : ''}<button class="btn wood carved" data-a="menu">Volver al menú</button></div>
-      <hr class="ink"><p class="note">Fase 1 · Los viajes van a burgos vecinos simulados; las visitas a ciudades de otros jugadores llegan en la fase 2.</p>`,
+      ${this.accountHtml()}`,
     (body) => {
-      body.querySelector('[data-a="city"]')?.addEventListener('click', () => { g.renameCity((body.querySelector('input') as HTMLInputElement).value); this.refresh(); });
+      body.querySelector('[data-a="city"]')?.addEventListener('click', () => { g.renameCity((body.querySelector('[data-in="city"]') as HTMLInputElement).value); this.refresh(); });
       body.querySelector('[data-a="replace"]')?.addEventListener('click', () => { this.closeSheet(); this.opts.onReplace?.(); });
-      body.querySelector('[data-a="menu"]')?.addEventListener('click', () => { g.persist(); this.opts.onMenu(); });
+      body.querySelector('[data-a="menu"]')?.addEventListener('click', () => { g.persist(true); this.opts.onMenu(); });
+      this.bindAccount(body);
     });
+  }
+
+  private accountHtml(): string {
+    if (!cloud.enabled) return '';
+    const a = this.acct;
+    const g = this.game;
+    let h = `<hr class="ink"><h4 class="section">Cuenta y vecinos</h4>`;
+    if (!cloud.signedIn) {
+      h += `<p class="note">Entra con tu correo para guardar el burgo en la nube, jugarlo en otro teléfono y recibir visitas de otros jugadores. Sin contraseñas: te enviamos un enlace mágico.</p>
+        <div class="name-edit"><input type="email" data-in="email" autocomplete="email" placeholder="tu correo" value="${esc(a.email)}"><button class="btn wax" data-a="link" ${a.busy ? 'disabled' : ''}>${a.sent ? 'Reenviar' : 'Enviar enlace'}</button></div>`;
+      if (a.sent) h += `<p class="note">Abre el correo <b>en este mismo dispositivo</b> y toca el enlace. Si el correo trae un código, escríbelo aquí:</p>
+        <div class="name-edit"><input data-in="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="código" value="${esc(a.code)}"><button class="btn wood carved" data-a="code" ${a.busy ? 'disabled' : ''}>Entrar</button></div>`;
+      if (a.msg) h += `<p class="note warn">${esc(a.msg)}</p>`;
+      return h;
+    }
+    if (cloud.conflict) {
+      const c = cloud.conflict;
+      h += `<div class="conflict"><p>Tu cuenta ya guarda otro burgo: <b>${esc(c.cityName)}</b> (${c.goblins.length} duendes, ${c.buildings.length} edificios). ¿Con cuál te quedas?</p>
+        <div class="row"><button class="btn wax" data-a="use-cloud">Cargar ${esc(c.cityName)}</button><button class="btn wood carved" data-a="use-local">Quedarme con ${esc(g.save.cityName)}</button></div>
+        <p class="note">El que no elijas se perderá.</p></div>`;
+    }
+    h += `<dl class="kv"><dt>Cuenta</dt><dd>${esc(cloud.user?.email ?? '')}</dd><dt>Nube</dt><dd>${cloud.conflict ? 'en pausa' : cloud.burgoId ? 'burgo a salvo' : 'subiendo…'}</dd></dl>
+      <div class="field"><label>Tu firma (la verán tus vecinos)</label><div class="name-edit"><input data-in="ruler" maxlength="40" placeholder="p. ej. la Pared del Salón" value="${esc(cloud.displayName)}"><button class="btn wax" data-a="ruler">Firmar</button></div></div>
+      <label class="check"><input type="checkbox" data-a="public" ${cloud.isPublic ? 'checked' : ''}><span>Abrir el burgo a visitas de otros jugadores</span></label>
+      <div class="field"><label>Libro de visitas</label>${this.bookHtml()}</div>
+      ${a.msg ? `<p class="note warn">${esc(a.msg)}</p>` : ''}
+      <div class="row"><button class="btn wood carved" data-a="logout">Cerrar sesión</button></div>`;
+    return h;
+  }
+
+  private bookHtml() {
+    const b = this.acct.book;
+    if (!b) return `<p class="note">Hojeando el libro…</p>`;
+    if (!b.length) return `<p class="note">Nadie ha firmado todavía. Cuando un duende de otro jugador visite tu burgo, quedará escrito aquí.</p>`;
+    return `<ul class="book">${b.map((v) => `<li><b>${esc(String(v.goblin?.name ?? 'Forastero'))}</b>, de ${esc(v.from_name)} <small>(${esc(v.from_ruler)}) · ${ago(v.arrives_at)}</small>
+      ${v.guest_note ? `<i>«${esc(v.guest_note)}»</i>` : ''}${v.outcome === 'sold' ? `<small>Vendió en tu mercado.</small>` : ''}</li>`).join('')}</ul>`;
+  }
+
+  private bindAccount(body: HTMLElement) {
+    const a = this.acct;
+    const g = this.game;
+    const val = (k: string) => (body.querySelector(`[data-in="${k}"]`) as HTMLInputElement | null)?.value ?? '';
+    body.querySelector('[data-in="email"]')?.addEventListener('input', (e) => { a.email = (e.target as HTMLInputElement).value; });
+    body.querySelector('[data-in="code"]')?.addEventListener('input', (e) => { a.code = (e.target as HTMLInputElement).value; });
+    const run = async (fn: () => Promise<void>) => {
+      a.busy = true; a.msg = ''; this.refresh();
+      try { await fn(); } catch (e) { a.msg = cloudError(e); }
+      a.busy = false; this.refresh();
+    };
+    body.querySelector('[data-a="link"]')?.addEventListener('click', () => {
+      a.email = val('email').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)) { a.msg = 'Ese correo no parece válido.'; return this.refresh(); }
+      run(async () => { g.persist(true); await cloud.sendLink(a.email); a.sent = true; this.toast('Enlace enviado. Revisa tu correo (y la carpeta de spam).', 'good'); });
+    });
+    body.querySelector('[data-a="code"]')?.addEventListener('click', () => run(async () => {
+      await cloud.verifyCode(a.email, val('code'));
+      a.sent = false; a.code = '';
+      await this.afterLogin();
+    }));
+    body.querySelector('[data-a="ruler"]')?.addEventListener('click', () => run(async () => { await cloud.setDisplayName(val('ruler')); this.toast('Firmado. Tus vecinos verán tu nombre.', 'good'); }));
+    body.querySelector('[data-a="public"]')?.addEventListener('change', (e) => run(() => cloud.setPublic((e.target as HTMLInputElement).checked)));
+    body.querySelector('[data-a="logout"]')?.addEventListener('click', () => run(async () => { g.persist(true); await cloud.flush(); await cloud.signOut(); a.bookFor = ''; this.toast('Sesión cerrada. El burgo sigue guardado en este dispositivo.'); }));
+    body.querySelector('[data-a="use-cloud"]')?.addEventListener('click', () => { const c = cloud.conflict; if (c) { cloud.keepLocal(c); this.opts.onLoadSave?.(c); } });
+    body.querySelector('[data-a="use-local"]')?.addEventListener('click', () => { cloud.keepLocal(g.save); this.toast('Hecho: este es ahora tu burgo en la nube.', 'good'); this.refresh(); });
+  }
+
+  /** Tras entrar con código dentro de la partida: decide qué burgo usar. */
+  private async afterLogin() {
+    const g = this.game;
+    g.persist();
+    const use = await cloud.reconcile(g.save);
+    if (cloud.conflict) { this.toast('Tu cuenta ya tenía otro burgo: elige cuál conservar.', 'info'); return; }
+    if (use && use !== g.save) { this.toast(`Cargando ${use.cityName} desde la nube…`, 'good'); this.opts.onLoadSave?.(use); return; }
+    this.toast('¡Dentro! Tu burgo ya está a salvo en la nube.', 'good');
   }
 
   // ----------------------------------------------------------- diálogo
@@ -385,6 +563,7 @@ export class UI {
   }
 
   dispose() {
+    this.offCloud();
     clearInterval(this.typeTimer);
     this.hud.remove();
     this.sheet.remove();

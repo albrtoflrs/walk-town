@@ -6,7 +6,8 @@ import { initPhysics } from './physics/Physics';
 import { arSupported, ARView } from './xr/ARView';
 import { MaquetaView } from './view/MaquetaView';
 import { showMenu } from './ui/Menu';
-import { loadSave } from './game/Save';
+import { loadSave, writeSave } from './game/Save';
+import { cloud } from './net/cloud';
 import { Game } from './game/Game';
 import { UI } from './ui/UI';
 
@@ -38,8 +39,8 @@ export class App {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.xr.enabled = true;
     this.renderer.setAnimationLoop(this.loop);
-    document.addEventListener('visibilitychange', () => document.hidden && this.game?.persist());
-    addEventListener('pagehide', () => this.game?.persist());
+    document.addEventListener('visibilitychange', () => document.hidden && this.game?.persist(true));
+    addEventListener('pagehide', () => this.game?.persist(true));
   }
 
   private loop = (_t: number, frame?: XRFrame) => {
@@ -83,9 +84,32 @@ export class App {
   }
 
   private async menu() {
-    const res = await showMenu(this.uiRoot, loadSave(), this.arOk);
+    const res = await showMenu(this.uiRoot, await this.syncedSave(), this.arOk);
     if (this.loading) { this.loading.dispose(); this.loading = null; }
     await this.startGame(res.save, res.view);
+  }
+
+  /** Guardado local, o el de la nube si es más reciente (jugar en varios dispositivos). */
+  private async syncedSave() {
+    const local = loadSave();
+    try {
+      await Promise.race([cloud.whenReady(), wait(4000)]);
+      if (!cloud.signedIn) return local;
+      const use = await Promise.race([cloud.reconcile(local), wait(6000).then(() => local)]);
+      if (use && use !== local) writeSave(use);
+      return use;
+    } catch (e) {
+      console.warn('Nube no disponible', e);
+      return local;
+    }
+  }
+
+  /** Sustituye el burgo en juego por otro (p. ej. el guardado en la cuenta). */
+  private loadOther(save: Game['save'], ar: boolean) {
+    if (this.game) this.game.discarded = true;
+    writeSave(save);
+    if (ar && this.view instanceof ARView) this.view.end();
+    else { this.stopGame(); void this.startGame(save, 'maqueta'); }
   }
 
   private async startGame(save: Game['save'], viewKind: 'ar' | 'maqueta'): Promise<void> {
@@ -96,7 +120,7 @@ export class App {
     if (viewKind === 'ar' && this.arOk) {
       const ar = new ARView(this.renderer, game, this.uiRoot);
       this.view = ar;
-      this.ui = new UI(this.uiRoot, game, { ar: true, onMenu: () => ar.end(), onReplace: () => ar.replace() });
+      this.ui = new UI(this.uiRoot, game, { ar: true, onMenu: () => ar.end(), onReplace: () => ar.replace(), onLoadSave: (s) => this.loadOther(s, true) });
       this.ui.setHudVisible(false);
       ar.onPlaced = () => this.ui?.setHudVisible(true);
       ar.onEnd = () => { game.persist(); this.stopGame(); this.menu(); };
@@ -111,7 +135,7 @@ export class App {
     } else {
       const mv = new MaquetaView(this.renderer, game, this.uiRoot);
       this.view = mv;
-      this.ui = new UI(this.uiRoot, game, { ar: false, onMenu: () => { game.persist(); this.stopGame(); this.menu(); }, onEnter: (id) => mv.enter(id) });
+      this.ui = new UI(this.uiRoot, game, { ar: false, onMenu: () => { game.persist(true); this.stopGame(); this.menu(); }, onEnter: (id) => mv.enter(id), onLoadSave: (s) => this.loadOther(s, false) });
     }
   }
 

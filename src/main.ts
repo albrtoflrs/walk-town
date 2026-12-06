@@ -5,6 +5,7 @@ import '@fontsource/eb-garamond/600.css';
 import '@fontsource/eb-garamond/400-italic.css';
 import './ui/styles.css';
 import { App } from './App';
+import { cloud } from './net/cloud';
 
 const app = new App();
 app.start().catch((e) => {
@@ -14,4 +15,4 @@ app.start().catch((e) => {
 });
 
 // Acceso de depuración sólo en desarrollo
-if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
+if (import.meta.env.DEV) Object.assign(window, { __app: app, __cloud: cloud });

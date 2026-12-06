@@ -27,6 +27,12 @@ Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cá
 - **Interfaz** de madera y pergamino hecha a mano en CSS/SVG (sin imágenes ni emojis), tipografías IM Fell English SC y EB Garamond.
 - Guardado automático en el dispositivo y producción mientras no juegas (hasta 2 h).
 
+## Multijugador asíncrono
+
+Entra con tu correo en **Burgo › Cuenta y vecinos** (sin contraseña: llega un enlace mágico). Tu burgo se guarda en la nube y aparece en el mapa de los demás. Envía duendes con mercancía a los burgos de otros jugadores: si allí hay mercado la venden y vuelven con oro (el anfitrión se lleva un 10 %). Los visitantes aparecen de verdad en tu burgo y firman en el libro de visitas. Detalles en [docs/GDD.md](docs/GDD.md#multijugador-asíncrono-supabase).
+
+El servidor es Supabase (esquema en `supabase/migrations/`). Para usar otro proyecto, define `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY` (clave *publishable*) al compilar.
+
 ## Cómo probarlo en tu teléfono
 
 WebXR y la cámara exigen **HTTPS**. Dos opciones:

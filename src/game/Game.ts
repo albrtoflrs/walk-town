@@ -12,11 +12,21 @@ import { STYLES } from '../data/styles';
 import { Slot, garment } from '../data/wardrobe';
 import { GREETINGS, MOODS, ABOUT_OTHERS, WARDROBE_LINES, RENAME_LINES, fill } from '../data/dialogues';
 import { NEIGHBORS } from '../data/neighbors';
+import { SPECIES } from '../data/species';
+import { Personality, PERSONALITY_NAMES } from '../data/styles';
+import { WARDROBE } from '../data/wardrobe';
+import { cloud, cloudError, CloudVisitor, de } from '../net/cloud';
 import { MAX_EXPANSIONS, worldToCell } from '../world/layout';
 import { Rng } from '../util/random';
 
 export interface Choice { label: string; action?: () => void; primary?: boolean }
 export interface Dialogue { goblinId: string; name: string; text: string; choices: Choice[] }
+/** Destino de un viaje: el burgo real de otro jugador o uno de los burgos de cuento. */
+export interface TripDest { kind: 'cloud' | 'tale'; id: string; name: string; ruler: string; hasMarket?: boolean }
+
+const SEEN_KEY = 'walktown.seenVisits';
+const cargoText = (c?: Partial<Resources>) => Object.entries(c ?? {}).filter(([, n]) => n).map(([k, n]) => `${n} de ${k}`).join(', ');
+
 export type Selection = { kind: 'goblin'; id: string } | { kind: 'building'; id: string } | null;
 
 type Handler = (payload?: any) => void;
@@ -39,6 +49,10 @@ export class Game {
   private ring: THREE.Mesh;
   private ctx: GoblinCtx;
   private elapsed = 0;
+  /** Reloj real (no tiempo de juego): la red no debe depender de los fps. */
+  netAt = performance.now() + 5000;
+  private collecting = new Set<string>();
+  private warnedOffline = false;
   readonly rng = new Rng((Math.random() * 1e9) | 0);
   cameraLocal = new THREE.Vector3(0, 6, 20);
 
@@ -180,6 +194,7 @@ export class Game {
   }
 
   private tryEat(g: Goblin) {
+    if (g.guest) { g.data.hunger = 1; return true; } // los visitantes traen su merienda
     if (this.save.resources.comida >= 3) {
       this.save.resources.comida -= 3;
       g.data.hunger = 1;
@@ -315,6 +330,7 @@ export class Game {
   // -------------------------------------------------------------- misiones
   private refreshQuestMarkers() {
     for (const g of this.goblins) {
+      if (g.guest) continue;
       const q = this.save.quests.find((x) => x.giver === g.id && x.status !== 'done');
       if (!q) g.setQuestMarker('none');
       else if (q.status === 'offered') g.setQuestMarker('quest');
@@ -328,7 +344,7 @@ export class Game {
     const next = QUESTS.find((q) => !this.save.questsDone.includes(q.id) && !open.some((o) => o.id === q.id) && (q.requires ?? []).every((r) => this.save.questsDone.includes(r)));
     if (!next) return;
     const busy = new Set(open.map((o) => o.giver));
-    const free = this.goblins.filter((g) => !busy.has(g.id) && !g.data.away);
+    const free = this.goblins.filter((g) => !busy.has(g.id) && !g.data.away && !g.guest);
     if (!free.length) return;
     const giver = free[Math.floor(Math.random() * free.length)];
     this.save.quests.push({ id: next.id, giver: giver.id, status: 'offered' });
@@ -366,6 +382,7 @@ export class Game {
   talk(id: string): Dialogue {
     const g = this.goblin(id)!;
     const d = g.data;
+    if (g.guest) return this.guestTalk(g);
     this.save.stats.talks++;
     d.friendship = Math.min(1, d.friendship + 0.02);
     d.mood = Math.min(1, d.mood + 0.03);
@@ -444,27 +461,189 @@ export class Game {
   }
 
   // -------------------------------------------------------------- viajes
-  sendTrip(id: string) {
+  /** Envía a un duende de viaje. A burgos reales lleva carga para vender en su mercado. */
+  async sendTrip(id: string, dest?: TripDest, cargo: Partial<Resources> = {}, note = ''): Promise<boolean> {
     const g = this.goblin(id);
-    if (!g || g.data.away) return;
-    const n = NEIGHBORS[Math.floor(Math.random() * NEIGHBORS.length)];
-    const secs = 90 + Math.floor(Math.random() * 90);
-    g.sendAway(secs, n.id);
+    if (!g || g.data.away || g.guest) return false;
+    const first = g.data.name.split(' ')[0];
+    if (dest?.kind === 'cloud') {
+      for (const k of Object.keys(cargo) as ResKey[]) if (!cargo[k]) delete cargo[k];
+      if (!this.canAfford(cargo)) { this.toast('No tienes tanto en el almacén.', 'warn'); return false; }
+      const oneWay = 60 + Math.floor(Math.random() * 40);
+      try {
+        await cloud.flush();
+        const v = await cloud.sendVisit(dest.id, g.data, cargo, note, oneWay);
+        if (g.data.away || !this.goblins.includes(g)) return false;
+        this.pay(cargo);
+        g.sendAway(0, dest.id);
+        Object.assign(g.data.away!, { until: v.arrivesAt + oneWay * 1000, cityName: dest.name, ruler: dest.ruler, visitId: v.id, cargo });
+        const mins = Math.max(1, Math.round((v.arrivesAt + oneWay * 1000 - Date.now()) / 60000));
+        this.toast(`${first} parte hacia ${dest.name}, el burgo ${de(dest.ruler)}${cargoText(cargo) ? `, con ${cargoText(cargo)}` : ''}. Volverá en ~${mins} min.`, 'info');
+      } catch (e) {
+        this.toast(cloudError(e), 'warn');
+        return false;
+      }
+    } else {
+      const n = NEIGHBORS.find((x) => x.id === dest?.id) ?? NEIGHBORS[Math.floor(Math.random() * NEIGHBORS.length)];
+      const secs = 90 + Math.floor(Math.random() * 90);
+      g.sendAway(secs, n.id);
+      Object.assign(g.data.away!, { cityName: n.name, ruler: n.ruler });
+      this.toast(`${first} parte de viaje a ${n.name} (en ${n.ruler}). Volverá en ~${Math.round(secs / 60)} min.`, 'info');
+    }
     g.say('star', 2);
     this.save.stats.visits++;
-    this.toast(`${g.data.name.split(' ')[0]} parte de viaje a ${n.name} (en ${n.ruler}). Volverá en ~${Math.round(secs / 60)} min.`, 'info');
     this.select(null);
+    this.emit('goblins');
+    this.persist();
+    return true;
+  }
+
+  /** Nombre legible del destino de un viaje en curso. */
+  tripName(d: GoblinData) {
+    return d.away?.cityName ?? NEIGHBORS.find((n) => n.id === d.away?.city)?.name ?? 'tierras lejanas';
+  }
+
+  private returnFromTrip(g: Goblin): boolean {
+    const a = g.data.away;
+    if (!a) return true;
+    const first = g.data.name.split(' ')[0];
+    if (a.visitId) {
+      if (!a.result) {
+        if (!this.collecting.has(a.visitId)) void this.collectTrip(g, a.visitId);
+        return false;
+      }
+      const r = a.result;
+      const where = `${r.burgo ?? a.cityName ?? 'el burgo vecino'}${r.ruler ? `, el burgo ${de(r.ruler)}` : ''}`;
+      if (r.outcome === 'sold') {
+        this.give({ oro: r.payment ?? 0 });
+        this.toast(`${first} vendió ${cargoText(r.cargo)} en el mercado de ${where} y trae ${r.payment} de oro.`, 'good');
+      } else {
+        const back = r.cargo ?? {};
+        this.give({ ...back, oro: r.payment ?? 0 });
+        this.toast(cargoText(back)
+          ? `En ${where} no había mercado: ${first} trae la carga de vuelta y ${r.payment} de oro de propina.`
+          : `${first} volvió de ${where} encantado. Le regalaron ${r.payment} de oro.`, 'good');
+      }
+    } else {
+      const n = NEIGHBORS.find((x) => x.id === a.city) ?? NEIGHBORS[0];
+      const gift: Partial<Resources> = { oro: 8 + Math.floor(Math.random() * 15), comida: Math.floor(Math.random() * 15) };
+      if (Math.random() < 0.3) gift.cristal = 1 + Math.floor(Math.random() * 2);
+      this.give(gift);
+      this.toast(`${first} volvió de ${n.name}: «${n.stories[Math.floor(Math.random() * n.stories.length)]}» Trae regalos.`, 'good');
+    }
+    g.data.away = undefined;
+    g.data.mood = Math.min(1, g.data.mood + 0.2);
+    this.emit('goblins');
+    return true;
+  }
+
+  /** Pregunta al servidor cómo le fue al viajero. Si no hay conexión o sesión, espera en el camino. */
+  private async collectTrip(g: Goblin, visitId: string) {
+    this.collecting.add(visitId);
+    const a = g.data.away!;
+    try {
+      if (!cloud.signedIn) throw new Error('offline');
+      const r = await cloud.collectVisit(visitId);
+      if (r.status === 'travelling') a.until = Math.max(Date.parse(r.arrives_at!), Date.now()) + 5000;
+      else a.result = { outcome: r.outcome, payment: r.payment, cargo: r.cargo, burgo: r.burgo, ruler: r.ruler };
+    } catch (e) {
+      if (String((e as any)?.message ?? e).includes('not_found')) {
+        a.result = { outcome: 'returned', payment: 3, cargo: a.cargo ?? {}, burgo: a.cityName };
+      } else {
+        a.until = Date.now() + 45000;
+        if (!this.warnedOffline) {
+          this.warnedOffline = true;
+          this.toast(`${g.data.name.split(' ')[0]} espera en el camino de vuelta: ${cloud.signedIn ? 'no hay conexión.' : 'entra con tu cuenta (Burgo › Cuenta) para que regrese.'}`, 'info');
+        }
+      }
+    } finally {
+      this.collecting.delete(visitId);
+    }
+  }
+
+  // ----------------------------------------------------------- visitantes
+  get guestCount() { return this.goblins.filter((g) => g.guest).length; }
+
+  /** Cada medio minuto: cobra comisiones del mercado y recibe a los viajeros de otros jugadores. */
+  private async netTick() {
+    if (!cloud.signedIn || !cloud.burgoId) return;
+    try {
+      const fees = await cloud.claimFees();
+      if (fees.oro > 0) {
+        this.give({ oro: fees.oro });
+        this.toast(`Tu mercado cobró ${fees.oro} de oro en comisiones (${fees.visits} ${fees.visits === 1 ? 'venta' : 'ventas'} de viajeros).`, 'good');
+      }
+      const list = await cloud.recentVisitors(1);
+      const seen = new Set<string>(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'));
+      const now = Date.now();
+      for (const v of list.reverse()) {
+        const t = Date.parse(v.arrives_at);
+        if (seen.has(v.id) || t > now) continue;
+        seen.add(v.id);
+        if (t > now - 20 * 60000 && this.guestCount < 4) this.spawnGuest(v);
+      }
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-120)));
+    } catch (e) {
+      console.warn('Vecinos no disponibles', e);
+    }
+  }
+
+  private spawnGuest(v: CloudVisitor) {
+    const src = v.goblin ?? {};
+    const style = STYLES.find((s) => s.id === src.styleId) ?? STYLES[0];
+    const outfit = { ...style.outfit };
+    const colors = { ...style.colors };
+    for (const slot of Object.keys(WARDROBE) as Slot[]) {
+      const id = (src.outfit as any)?.[slot];
+      if (typeof id === 'string' && WARDROBE[slot].some((x) => x.id === id)) outfit[slot] = id;
+      const c = (src.colors as any)?.[slot];
+      if (Number.isInteger(c) && c >= 0 && c <= 0xffffff) colors[slot] = c;
+    }
+    const d: GoblinData = {
+      id: 'guest-' + v.id,
+      name: String(src.name ?? 'Forastero').slice(0, 28),
+      styleId: style.id,
+      species: SPECIES.some((x) => x.id === src.species) ? src.species! : style.species,
+      skin: Number.isInteger(src.skin) && src.skin! >= 0 && src.skin! <= 0xffffff ? src.skin! : style.skin,
+      outfit, colors,
+      personality: (src.personality && src.personality in PERSONALITY_NAMES ? src.personality : style.personality) as Personality,
+      scale: Math.min(1.25, Math.max(0.75, Number(src.scale) || style.scale)),
+      hunger: 1, energy: 1, mood: 0.9, friendship: 0,
+    };
+    const g = this.spawnGoblin(d, Math.random() * 4 - 2, 10.2);
+    g.guest = { from: v.from_name, ruler: v.from_ruler, note: v.guest_note, cargo: (v.cargo ?? {}) as Record<string, number>, outcome: v.outcome, leaveAt: this.elapsed + 110 };
+    const market = this.findNearest(['mercado'], g.pos);
+    if (market) { const [i, j] = this.village.doorOf(market.data); g.walkTo(i, j); }
+    g.say(market ? 'gift' : 'star', 4);
+    const first = d.name.split(' ')[0];
+    this.toast(`${first} llega de ${v.from_name}, el burgo ${de(v.from_ruler)}${v.guest_note ? `: «${v.guest_note}»` : ''}${market && cargoText(v.cargo) ? ` Viene a vender ${cargoText(v.cargo)}.` : '.'}`, 'good');
     this.emit('goblins');
   }
 
-  private returnFromTrip(g: Goblin) {
-    const n = NEIGHBORS.find((x) => x.id === g.data.away?.city) ?? NEIGHBORS[0];
-    g.data.away = undefined;
-    const gift: Partial<Resources> = { oro: 8 + Math.floor(Math.random() * 15), comida: Math.floor(Math.random() * 15) };
-    if (Math.random() < 0.3) gift.cristal = 1 + Math.floor(Math.random() * 2);
-    this.give(gift);
-    g.data.mood = Math.min(1, g.data.mood + 0.2);
-    this.toast(`${g.data.name.split(' ')[0]} volvió de ${n.name}: «${n.stories[Math.floor(Math.random() * n.stories.length)]}» Trae regalos.`, 'good');
+  private guestTalk(g: Goblin): Dialogue {
+    const gu = g.guest!;
+    g.react('talk', this.cameraLocal);
+    const first = g.data.name.split(' ')[0];
+    const hasMarket = this.save.buildings.some((b) => b.type === 'mercado');
+    const lines = [
+      gu.note ? `Traigo un mensaje ${de(gu.ruler)}: «${gu.note}»` : `Vengo de ${gu.from}. ${gu.ruler.charAt(0).toUpperCase() + gu.ruler.slice(1)} os manda saludos.`,
+      hasMarket && cargoText(gu.cargo) ? `He vendido ${cargoText(gu.cargo)} en vuestro mercado. ¡Buen trato!` : `Qué burgo tan bonito. En ${gu.from} no tenemos un${this.save.buildings.some((b) => b.type === 'fuente') ? 'a fuente' : ' cielo'} así.`,
+    ];
+    return {
+      goblinId: g.id, name: `${g.data.name} · de ${gu.from}`, text: lines[Math.floor(Math.random() * lines.length)],
+      choices: [
+        { label: 'Bienvenido', primary: true, action: () => { g.react('wave', this.cameraLocal); g.say('heart', 2); } },
+        { label: '¡A bailar!', action: () => { g.react('dance'); g.say('note', 3); } },
+        { label: `Buen viaje, ${first}`, action: () => g.release() },
+      ],
+    };
+  }
+
+  private removeGoblin(g: Goblin) {
+    this.village.world.remove(g.model.root);
+    this.physics.removeGoblin(g.id);
+    this.goblins.splice(this.goblins.indexOf(g), 1);
+    if (this.selection?.kind === 'goblin' && this.selection.id === g.id) this.select(null);
     this.emit('goblins');
   }
 
@@ -533,10 +712,15 @@ export class Game {
   update(dt: number) {
     this.elapsed += dt;
     this.village.update(dt);
-    for (const g of this.goblins) {
+    for (const g of [...this.goblins]) {
       g.update(dt, this.elapsed, this.ctx);
       this.physics.syncGoblin(g.id, g.pos, g.model.root.visible);
+      if (g.guest) {
+        if (g.state === 'away') this.removeGoblin(g);
+        else if (this.elapsed > g.guest.leaveAt && !g.data.away && !g.paused) { g.sendAway(3600, 'casa'); g.say('heart', 2); }
+      }
     }
+    if (performance.now() > this.netAt) { this.netAt = performance.now() + 30000; void this.netTick(); }
     this.physics.step(dt);
     // Anillo de selección
     const sel = this.selection;
@@ -604,9 +788,15 @@ export class Game {
     this.emit('resources');
   }
 
-  persist() {
+  /** Se pone a true al cambiar a otro burgo (de la nube): este ya no debe guardarse. */
+  discarded = false;
+
+  persist(now = false) {
+    if (this.discarded) return;
     this.save.time = this.village.time;
     writeSave(this.save);
+    if (now) cloud.flushNow(this.save);
+    else cloud.queueSave(this.save);
   }
 
   static allBuildable() {

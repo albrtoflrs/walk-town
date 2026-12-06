@@ -11,7 +11,8 @@ export interface GoblinCtx {
   others: Goblin[];
   findNearest(types: string[], from: THREE.Vector3): PlacedBuilding | null;
   tryEat(g: Goblin): boolean;
-  returnFromTrip(g: Goblin): void;
+  /** Devuelve false si el regreso aún no se puede resolver (p. ej. esperando al servidor). */
+  returnFromTrip(g: Goblin): boolean;
 }
 
 type State = 'idle' | 'walk' | 'work' | 'inside' | 'chat' | 'wave' | 'dance' | 'happy' | 'sad' | 'away' | 'leaving';
@@ -36,6 +37,8 @@ export class Goblin {
   questMarker: 'none' | 'quest' | 'questDone' = 'none';
   speed = 0.85 + Math.random() * 0.25;
   paused = false;
+  /** Visitante de otro jugador: no vive aquí, no come de la despensa y se va solo. */
+  guest: { from: string; ruler: string; note: string | null; cargo: Record<string, number>; outcome: string | null; leaveAt: number } | null = null;
 
   constructor(public data: GoblinData, x: number, z: number) {
     this.model = new GoblinModel({ species: data.species, skin: data.skin, outfit: data.outfit, colors: data.colors, scale: data.scale, personality: data.personality });
@@ -96,6 +99,11 @@ export class Goblin {
     this.data.away = { city, until: Date.now() + seconds * 1000 };
     this.intent = 'leave';
     this.goTo(Math.round(Math.random() * 13), -3);
+  }
+
+  /** Camina hasta una celda (se resuelve el camino en el siguiente fotograma). */
+  walkTo(i: number, j: number) {
+    this.pendingTarget = [i, j];
   }
 
   private goTo(i: number, j: number, ctx?: GoblinCtx, nav?: Nav): boolean {
@@ -219,7 +227,7 @@ export class Goblin {
     switch (this.state) {
       case 'away':
         if (d.away && Date.now() > d.away.until) {
-          ctx.returnFromTrip(this);
+          if (this.guest || !ctx.returnFromTrip(this)) return;
           this.model.root.visible = true;
           this.pos.set(Math.random() * 6 - 3, 0, 10.3);
           this.state = 'idle';

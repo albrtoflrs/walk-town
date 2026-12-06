@@ -106,19 +106,28 @@ Un techo para todos · Barrigas llenas · ¿Cómo me llamo? · Moda del burgo ·
 - **Pared:** el yeso se rompe en un hueco irregular (ladrillo viejo a la vista, grosor del muro, manchas de humedad, musgo, grietas y enredaderas). Las 3 primeras filas forman una **repisa** que sale del muro (masa de tierra y raíces, guirnalda de farolillos, barriles) y proyecta sombra sobre la pared real; el letrero con el nombre cuelga bajo su borde. Detrás del plano de la pared, una máscara invisible deja ver el resto solo a través del hueco: el burgo sube en **terrazas** (muros de contención con escalera) y cada excavación añade una terraza más alta al fondo. Nada puede construirse a caballo entre dos terrazas ni sobre una escalera; los duendes cambian de terraza solo por las escaleras.
 - **Piso:** diorama con corte de tierra estratificada, sombra sobre el suelo real, letrero en poste y giro libre. A tamaño grande (varios metros) puedes caminar entre las casas.
 
+## Multijugador asíncrono (Supabase)
+
+- **Cuenta:** solo correo (enlace mágico o código). Un burgo por cuenta; se guarda en la nube cada ~20 s y al salir. Al entrar en otro dispositivo se usa la copia más reciente; si la cuenta ya tenía un burgo distinto, el jugador elige cuál conservar.
+- **Firma:** nombre público del jugador (p. ej. «la Pared del Salón») que ven los vecinos.
+- **Viajes:** desde la ficha de un duende → «Enviar de viaje». Destinos: burgos públicos de otros jugadores (al azar, activos en los últimos 60 días) o los burgos de cuento de siempre. A un burgo real se lleva carga (madera, piedra, comida, cristal; máx. 50 por tipo y 80 en total) y un mensaje de hasta 140 letras. Máximo 4 duendes de viaje a la vez.
+- **Mercado:** si el destino tiene mercado, la carga se vende a 1,25× su valor + 2 de oro; el anfitrión cobra un 10 % de comisión. Sin mercado, la carga vuelve con 3 de oro de propina.
+- **Visitantes:** el duende viajero aparece de verdad en el burgo anfitrión, va al mercado, se puede tocar y hablar con él, y se marcha a los ~2 min. Queda en el **libro de visitas** (Burgo › Cuenta y vecinos).
+- **Seguridad:** RLS en todas las tablas; las visitas solo se crean y cobran con funciones del servidor que comprueban quién llama, limitan la carga y fijan los precios. Solo viaja la apariencia del duende. El esquema está en `supabase/migrations/`.
+
 ## Hoja de ruta
 
 **Fase 1 – Prototipo jugable (entregada)**
 Todo lo descrito arriba en AR Android y maqueta 3D universal.
 
 **Fase 2 – Mundo vivo y multijugador asíncrono**
-- Texturas PBR de Poly Haven (CC0) con versiones ligeras para móvil.
+- ✅ Texturas PBR de Poly Haven (CC0) con versiones ligeras para móvil.
 - Duendes más tiernos y redondos; controlar a un duende en tercera persona al “entrar”.
 - Música tranquila (laúd, flauta, arpa), ambiente y balbuceo de duendes con tono emocional.
 - Amenazas suaves (tormenta, plaga, troll ladrón) y tristeza/abandono si se descuida el burgo.
 - Español + inglés.
 - PWA instalable (icono, pantalla completa, funciona sin conexión).
-- Cuentas por correo y burgos en Supabase; visitas reales donde los duendes comercian en el mercado.
+- ✅ Cuentas por correo y burgos en Supabase; visitas reales donde los duendes comercian en el mercado.
 - iPhone: modo “sello impreso” (imagen rastreada por la cámara) para anclar el burgo sin instalar nada.
 
 **Fase 3 – VR y tiempo real**

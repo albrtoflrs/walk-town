@@ -15,6 +15,7 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/eb-garamond": "^5.3.0",
     "@fontsource/im-fell-english-sc": "^5.3.0",
+    "@supabase/supabase-js": "^2.120.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
