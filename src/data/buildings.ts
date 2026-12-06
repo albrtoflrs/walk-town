@@ -27,6 +27,7 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'herreria', name: 'Herrería', desc: 'Herramientas: más producción en todo el burgo.', size: [2, 2], maxLevel: 3, baseCost: { madera: 30, piedra: 35 }, produce: { oro: 2 }, workers: 1, requires: 2, icon: 'anvil' },
   { id: 'molino', name: 'Molino', desc: 'Muele grano: mucha más comida.', size: [2, 2], maxLevel: 3, baseCost: { madera: 45, piedra: 20 }, produce: { comida: 22 }, workers: 1, requires: 3, icon: 'mill' },
   { id: 'torre', name: 'Torre del Mago', desc: 'Destila cristales arcanos. Desbloquea maravillas.', size: [2, 2], maxLevel: 3, baseCost: { piedra: 60, oro: 30 }, produce: { cristal: 3 }, workers: 1, requires: 4, icon: 'crystal' },
+  { id: 'globo', name: 'Torre del Globo', desc: 'Amarre de globos: entregas aéreas y paseos en globo sobre el burgo (en RA, por tu habitación).', size: [2, 2], maxLevel: 2, baseCost: { madera: 45, piedra: 15, oro: 20 }, happiness: 0.05, requires: 2, icon: 'balloon' },
   { id: 'salon', name: 'Salón del Burgo', desc: 'Corazón de la aldea. Mejorarlo desbloquea edificios y expansiones.', size: [3, 2], maxLevel: 4, baseCost: { madera: 40, piedra: 40, oro: 15 }, icon: 'castle' },
 ];
 

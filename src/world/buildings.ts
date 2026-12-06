@@ -341,6 +341,33 @@ export const builders: Record<string, BuildFn> = {
     return finish(b);
   },
 
+  globo(level) {
+    const b = new MeshBuilder();
+    // Torre de madera con plataforma de amarre (el globo lo coloca el juego encima)
+    const H = 2.0 + level * 0.3;
+    for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) b.box('timber', 0.14, H, 0.14, x, H / 2, z);
+    for (let y = 0.5; y < H - 0.2; y += 0.7) {
+      b.box('timber', 1.3, 0.07, 0.07, 0, y, 0.6, 0, 1, 0, 0.5);
+      b.box('timber', 1.3, 0.07, 0.07, 0, y + 0.3, -0.6, 0, 1, 0, -0.5);
+      b.box('timber', 0.07, 0.07, 1.3, 0.6, y + 0.15, 0, 0, 1, 0.5);
+      b.box('timber', 0.07, 0.07, 1.3, -0.6, y + 0.15, 0, 0, 1, -0.5);
+    }
+    b.box('planks', 1.6, 0.1, 1.6, 0, H, 0, 0, 0.8);
+    for (const s of [-1, 1]) { b.box('timber', 1.6, 0.06, 0.05, 0, H + 0.35, s * 0.78); b.box('timber', 0.05, 0.06, 1.6, s * 0.78, H + 0.35, 0); }
+    for (const [x, z] of [[-0.78, -0.78], [0.78, -0.78], [0.78, 0.78], [-0.78, 0.78]]) b.box('timber', 0.06, 0.4, 0.06, x, H + 0.2, z);
+    // Escalera
+    for (const s of [-1, 1]) b.box('timber', 0.05, H + 0.1, 0.05, 0.25 * s, H / 2, 0.78, 0.08);
+    for (let y = 0.25; y < H; y += 0.3) b.box('timber', 0.5, 0.04, 0.04, 0, y, 0.78 + (H / 2 - y) * 0.08 * 0);
+    // Cabrestante y cuerda de amarre
+    b.add('timber', CYL6, -0.45, H + 0.22, 0.45, 0, 0, Math.PI / 2, 0.16, 0.36, 0.16);
+    b.add('clothYellow', CYL6, 0, H + 0.6, 0, 0, 0, 0, 0.02, 1.1, 0.02, 0);
+    banner(b, 0.78, H + 0.3, -0.78, 'clothRed', 0.6);
+    // Sacos y cajas al pie
+    b.box('planks', 0.4, 0.3, 0.4, 0.95, 0.15, 0.7, 0.3);
+    b.box('clothYellow', 0.3, 0.25, 0.3, -0.95, 0.13, 0.75, 0.2);
+    return finish(b);
+  },
+
   farol() {
     const b = new MeshBuilder();
     b.box('metal', 0.05, 1.0, 0.05, 0, 0.5, 0);

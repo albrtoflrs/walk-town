@@ -5,16 +5,17 @@ import { BuildingData, PlaceMode, SaveData } from '../game/types';
 import { Rng, smoothstep, hashString } from '../util/random';
 import { MeshBuilder } from '../util/geom';
 import { builders, BuildResult } from './buildings';
-import { getMaterials, setNightFactor } from './materials';
+import { getMaterials, setNightFactor, applySkin, MatKey } from './materials';
 import { Terrain } from './Terrain';
 import { Water } from './Water';
 import { Vegetation, windUniform } from './Vegetation';
 import { Sky } from './Sky';
 import { Backdrop } from './Backdrop';
+import { skinDef } from '../data/activities';
 import { hazeUniforms } from '../gfx/haze';
 import { WallPortal, signPost } from './Portal';
 import { ambientParticles, smokeParticles, glowParticles } from './Particles';
-import { GRID_W, GRID_X0, GRID_Z_FRONT, rowsFor, MAX_EXPANSIONS, FRONT_Z, TERRAIN_W, tierOfRow, stairAt, wallCut } from './layout';
+import { GRID_W, GRID_X0, GRID_Z_FRONT, rowsFor, MAX_EXPANSIONS, FRONT_Z, TERRAIN_W, tierOfRow, stairAt, wallCut, isCut } from './layout';
 import { buildTerraces } from './Terraces';
 import { Ledge } from './Ledge';
 import { cutUniforms } from './Terrain';
@@ -67,6 +68,8 @@ export class Village {
   readonly ledge: Ledge;
   /** Hay luz de entorno HDRI: la hemisférica baja para no duplicar la luz ambiente. */
   iblOn = false;
+  /** Fachada elegida para cada edificio (la pone el juego). */
+  skinOf: (uid: string) => Partial<Record<MatKey, MatKey>>;
   envIntensity = 0.6;
 
   constructor(save: SaveData) {
@@ -75,6 +78,7 @@ export class Village {
     this.biome = biomeById(save.biomeId);
     this.rows = rowsFor(save.expansions);
     this.time = save.time;
+    this.skinOf = (uid) => skinDef(save.skins?.[uid]).map;
     this.root.add(this.world);
     this.root.name = 'villageRoot';
 
@@ -238,6 +242,7 @@ export class Village {
   addBuilding(data: BuildingData, animate = true): PlacedBuilding {
     const def = buildingDef(data.type);
     const res = builders[data.type](data.level, new Rng(hashString(data.uid)));
+    applySkin(res.object, this.skinOf(data.uid));
     const group = new THREE.Group();
     group.add(res.object);
     const [cx, cz] = this.centerOf(data.type, data.i, data.j);
@@ -395,6 +400,11 @@ export class Village {
     let o: THREE.Object3D | null = hit.object;
     while (o && !o.userData.uid) o = o.parent;
     return o?.userData.uid ?? null;
+  }
+
+  /** ¿El punto queda recortado (delante del muro, fuera de la repisa)? */
+  isCut(x: number, z: number) {
+    return isCut(x, z, 0.3);
   }
 
   heightAt(x: number, z: number) {

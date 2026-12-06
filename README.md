@@ -10,7 +10,7 @@
 
 Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cámara del teléfono a una pared, tocas, y el yeso se rompe: del hueco sale una repisa de tierra y raíces con un pueblo entero que sube en terrazas hacia el interior del muro: casas de entramado, un molino, humo en las chimeneas, agua que se mueve y duendecillos que trabajan, comen, charlan y duermen. El burgo se queda anclado donde lo pusiste; al acercarte lo ves más grande y al caminar a su alrededor cambia la perspectiva, como si de verdad hubiera algo detrás del yeso.
 
-> Estado: **Fase 1 – prototipo jugable.** Ver la [hoja de ruta](docs/GDD.md#hoja-de-ruta).
+> Estado: **Fase 3 – actividades y minijuegos.** Ver la [hoja de ruta](docs/GDD.md#hoja-de-ruta).
 
 ## Qué hay en la fase 1
 
@@ -35,6 +35,24 @@ Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cá
 - **Burgo mucho más profundo:** hasta 8 excavaciones y 22 filas (antes 4 y 14), con terrazas anchas al fondo. El terreno llega 23 casillas detrás del muro.
 - **Valle lejano** en modo pared: campos de cultivo, bosques, río o lago según el bioma, el pueblo amurallado de Burgo Viejo con campanario, un castillo sobre un peñasco y montañas nevadas, todo con perspectiva aérea; de noche se encienden sus ventanas.
 - **Calidad gráfica** automática según el teléfono (Alta, Media o Baja), que puedes cambiar en **Burgo › Gráficos**.
+
+## Actividades (fase 3)
+
+| Carrera de tablones | Entrega en globo |
+| --- | --- |
+| ![](docs/img/carrera.jpg) | ![](docs/img/globo.jpg) |
+
+- **Estrellas:** la moneda de prestigio. Se ganan con misiones, peticiones, minijuegos, vetas ricas y expediciones, y se gastan en **fachadas** para cada edificio (Teja roja, Paja dorada, Musgo viejo, Piedra noble, Real, Arcana), **ropa especial** para los duendes y **globos** de colores.
+- **Peticiones:** cada duende pide favores según su oficio (el huertano quiere riego, el tabernero pescado, el leñador troncos…). Se ven en **Juegos › Peticiones** con su progreso y un botón para jugar o entregar.
+- **Recolección a mano:** por el burgo aparecen troncos caídos, vetas de piedra, setas y alguna geoda; tócalos varias veces para recogerlos. Las vetas ricas brillan y dan una estrella.
+- **Expediciones:** desde la ficha de un duende, envíalo con el escarabajo de carga (cuesta comida). Vuelve con vetas ricas para picar, estrellas y planos de fachadas.
+- **Torre del Globo** (nuevo edificio): un globo de aire caliente sobrevuela el burgo.
+- **5 minijuegos** (botón **Juegos**):
+  - *Pesca en la orilla:* tira cuando el corcho se hunda.
+  - *Riego de brotes:* riega los montoncitos que tiemblan; tres riegos y brotan setas, flores o una trufa dorada.
+  - *Cuervos ladrones:* espanta la bandada antes de que robe la despensa (también llegan solos de vez en cuando).
+  - *Entrega en globo:* pilota el globo, recoge fardos en el aire y suéltalos sobre la diana.
+  - *Carrera de tablones:* una carretilla por una vía elevada alrededor del burgo; cambia de carril, esquiva barriles y coge monedas.
 
 ## Multijugador asíncrono
 
@@ -72,7 +90,9 @@ Vite muestra una dirección tipo `https://192.168.x.x:5173`. Ábrela en Chrome d
 ## Controles
 
 - **Tocar un duende:** te saluda y abre su ficha (nombre, necesidades, vestuario, charla, viaje).
-- **Tocar un edificio:** mejorar, reparar o derribar.
+- **Tocar un edificio:** mejorar, reparar, cambiar la fachada o derribar.
+- **Tocar troncos, vetas o setas:** recogerlos a mano (varios toques).
+- **Juegos:** minijuegos, peticiones de los duendes y tienda de estrellas (también tocando el contador de estrellas).
 - **Tocar un barril/calabaza:** empujón físico.
 - **Construir:** elige el edificio y toca el suelo (en AR apunta con el centro de la pantalla y pulsa *Construir aquí*).
 - **Rombo dorado sobre un duende:** tiene una misión para ti. **Interrogación:** la cumpliste, ve a cobrar.
@@ -87,7 +107,8 @@ src/
   loading/               Pantalla de carga (bosque nocturno)
   world/                 Terreno, agua, vegetación, cielo, edificios, portal en la pared, partículas, texturas procedurales
   goblins/               Modelo por piezas, comportamiento (A*), burbujas
-  game/                  Economía, misiones, guardado, tipos
+  game/                  Economía, misiones, actividades (estrellas, peticiones, recursos a mano, expediciones), efectos, guardado
+  minigames/             Pesca, riego, cuervos, globo y carrera
   physics/               Rapier (objetos sueltos + duendes cinemáticos)
   xr/ARView.ts           WebXR: hit-test, anclas, pared/piso, toques
   view/MaquetaView.ts    Vista sin cámara

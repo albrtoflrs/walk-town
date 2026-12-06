@@ -54,6 +54,31 @@ export interface QuestState {
   progressBase?: number;
 }
 
+/** Petición rápida de un duende (según su oficio). Se cumple sumando `target` sobre `base` en la estadística. */
+export interface RequestState {
+  id: string;
+  giver: string;
+  kind: string;
+  target: number;
+  base: number;
+}
+
+/** Recurso que se recoge a mano (tocándolo varias veces). Los «ricos» salen de las expediciones. */
+export interface NodeState {
+  id: string;
+  kind: 'tronco' | 'veta' | 'seta' | 'geoda';
+  x: number;
+  z: number;
+  taps: number;
+  rich?: boolean;
+}
+
+/** Contadores de actividades (para peticiones y logros). */
+export interface PlayStats {
+  fish: number; wood: number; stone: number; shrooms: number; crystals: number; crows: number;
+  sprouts: number; drops: number; races: number; gifts: number; expeditions: number;
+}
+
 export interface SaveData {
   version: number;
   cityName: string;
@@ -69,4 +94,28 @@ export interface SaveData {
   stats: { renamed: number; dressed: number; repaired: number; upgrades: number; talks: number; visits: number };
   createdAt: number;
   lastSeen: number;
+  // --- Actividades (opcionales: las partidas antiguas se completan al cargar)
+  stars?: number;
+  unlocks?: string[];
+  skins?: Record<string, string>;
+  balloonSkin?: string;
+  requests?: RequestState[];
+  nodes?: NodeState[];
+  play?: PlayStats;
+  best?: Record<string, number>;
+}
+
+/** Partida con los campos de actividades garantizados. */
+export type FullSave = SaveData & { stars: number; unlocks: string[]; skins: Record<string, string>; balloonSkin: string; requests: RequestState[]; nodes: NodeState[]; play: PlayStats; best: Record<string, number> };
+
+export function completeSave(s: SaveData): FullSave {
+  s.stars ??= 0;
+  s.unlocks ??= [];
+  s.skins ??= {};
+  s.balloonSkin ??= 'remiendos';
+  s.requests ??= [];
+  s.nodes ??= [];
+  s.best ??= {};
+  s.play = { fish: 0, wood: 0, stone: 0, shrooms: 0, crystals: 0, crows: 0, sprouts: 0, drops: 0, races: 0, gifts: 0, expeditions: 0, ...(s.play ?? {}) };
+  return s as FullSave;
 }

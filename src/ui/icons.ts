@@ -42,6 +42,15 @@ export const ICONS: Record<string, string> = {
   talk: S('<path d="M5 8 h22 v13 H14 l-6 5 v-5 H5 Z"/><path d="M10 13 h12 M10 17 h8"/>'),
   ar: S('<path d="M4 10 V5 h5 M23 5 h5 v5 M28 22 v5 h-5 M9 27 H4 v-5"/><path d="M16 9 L22 12.5 V19.5 L16 23 L10 19.5 V12.5 Z"/>'),
   back: S('<path d="M20 6 L10 16 L20 26"/>'),
+  fish: S('<path d="M4 16 c5-7 13-8 19-2 l5-4 v12 l-5-4 c-6 6-14 5-19-2z" fill="currentColor" fill-opacity="0.2"/><circle cx="10" cy="14.5" r="1.3" fill="currentColor"/>'),
+  can: S('<path d="M8 13 h13 v11 a2 2 0 0 1 -2 2 h-9 a2 2 0 0 1 -2 -2 Z" fill="currentColor" fill-opacity="0.2"/><path d="M21 15 l7-5 M27 8 l2 3"/><path d="M11 13 a4 4 0 0 1 7 0"/><path d="M25 16 l1 3 M28 15 l1 3"/>'),
+  crow: S('<path d="M4 17 c4-1 7-6 12-6 c4 0 6 2 7 4 l5 1 l-4 2 c-1 4-5 6-10 6 l-3 4 l-1-4 c-3 0-5-3-6-7z" fill="currentColor" fill-opacity="0.25"/><circle cx="19" cy="14" r="1" fill="currentColor"/><path d="M10 17 c3 0 6-2 7-4"/>'),
+  balloon: S('<path d="M16 3 c-7 0-10 5-10 10 c0 5 5 9 8 11 h4 c3-2 8-6 8-11 c0-5-3-10-10-10z" fill="currentColor" fill-opacity="0.2"/><path d="M16 3 v21 M11 5 c-2 5-1 13 3 19 M21 5 c2 5 1 13-3 19"/><path d="M13 24 l0 4 h6 l0-4"/>'),
+  cart: S('<path d="M4 10 h3 l3 11 h14 l3-9 H8" fill="currentColor" fill-opacity="0.15"/><circle cx="12" cy="25" r="2.4"/><circle cx="22" cy="25" r="2.4"/>'),
+  star: S('<path d="M16 3 l3.8 8 l8.7 1.2 l-6.3 6 l1.6 8.6 L16 22.6 l-7.8 4.2 l1.6-8.6 l-6.3-6 l8.7-1.2 z" fill="#e8c050" stroke="#5a4010"/>'),
+  beetle: S('<ellipse cx="16" cy="18" rx="8" ry="9" fill="currentColor" fill-opacity="0.2"/><path d="M16 9 v18 M13 8 l-3-4 M19 8 l3-4 M8 15 l-4-2 M8 20 l-4 1 M24 15 l4-2 M24 20 l4 1"/><path d="M10 12 h12" />'),
+  play: S('<path d="M10 6 L25 16 L10 26 Z" fill="currentColor" fill-opacity="0.25"/>'),
+  brush: S('<path d="M20 4 l8 8 l-11 11 l-8-8 z" fill="currentColor" fill-opacity="0.2"/><path d="M9 15 c-4 2-5 6-5 13 c7 0 11-1 13-5"/>'),
   expand: S('<path d="M4 26 h24"/><path d="M8 26 V16 l8-8 l8 8 v10"/><path d="M16 12 v10 M12 18 l4 4 l4-4"/>'),
 };
 

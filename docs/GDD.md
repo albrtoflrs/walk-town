@@ -51,12 +51,15 @@ Un pueblo medieval en miniatura que vive *dentro* de tu casa. La cámara del tel
 4. Los duendes te encargan misiones; cumplirlas da recursos, amistad y prendas especiales.
 5. Mejorar el Salón del Burgo desbloquea edificios y excavaciones “hacia lo profundo” de la pared.
 6. Envías duendes de viaje a otros burgos; vuelven con regalos e historias.
+7. Recoges a mano troncos, vetas y setas que aparecen por el burgo, y mandas expediciones con el escarabajo de carga (gastan comida) para descubrir vetas ricas, estrellas y planos.
+8. Los duendes te piden favores según su oficio; los minijuegos y la recolección los cumplen.
+9. Las **estrellas** (misiones, peticiones, juegos, expediciones) se gastan en fachadas, ropa especial y globos.
 
 ## Recursos
 
-Madera · Piedra · Comida · Oro · Cristal arcano
+Madera · Piedra · Comida · Oro · Cristal arcano · **Estrellas** (prestigio: no se producen, se ganan jugando)
 
-## Edificios (12)
+## Edificios (13)
 
 | Edificio | Tamaño | Función | Desbloqueo |
 | --- | --- | --- | --- |
@@ -72,8 +75,28 @@ Madera · Piedra · Comida · Oro · Cristal arcano
 | Herrería | 2×2 | +10 % producción global por nivel | Salón 2 |
 | Molino | 2×2 | Mucha comida | Salón 3 |
 | Torre del Mago | 2×2 | Cristal arcano | Salón 4 |
+| Torre del Globo | 2×2 | Globo de aire caliente; minijuego de entregas | Salón 2 |
 
 Cada nivel cambia el modelo (más plantas, chimeneas, estandartes, jardineras…). Los edificios se desgastan y producen menos por debajo del 50 %.
+
+## Actividades y minijuegos (fase 3)
+
+Adaptado del documento de mecánicas del cliente al estilo de Walk-town (medieval, duendes, materiales naturales): nada de dirigibles ni tiburones; en su lugar globos de remiendos, cuervos y carretillas.
+
+| Mecánica del documento | En Walk-town |
+| --- | --- |
+| Recolección activa | Troncos, vetas, setas y geodas que aparecen en el burgo; varios toques para recoger. Vetas ricas: más recursos y 1 estrella. |
+| Expediciones con mascota de carga | Escarabajo de carga; 3 niveles (20/45/90 de comida, ~2/4/8 min). Vuelven con vetas ricas, estrellas y planos de fachadas. |
+| Peticiones de habitantes | Según el oficio del duende (huerto → riego/setas, taberna → pesca/comida, mercado → globo…). Dan 1–2 estrellas, oro y amistad. |
+| Estrellas / prestigio | Moneda de cosméticos: 7 fachadas, 5 globos, 6 prendas especiales. |
+| Riego en el suelo | *Riego de brotes*: 8 montoncitos, 26 riegos; setas (comida), flores (oro), trufa dorada (estrella). |
+| Pesca | *Pesca en la orilla*: tirar justo cuando el corcho se hunde; trucha, carpa, lucio, bota vieja, pez dorado. |
+| Vuelo y entrega de cargas | *Entrega en globo* (requiere Torre del Globo): recoger fardos en el aire y soltarlos sobre la diana. |
+| Pista de patinaje / obstáculos | *Carrera de tablones*: 3 vueltas por una vía elevada, 3 carriles, barriles y monedas. |
+| Defensa contra amenazas aéreas | *Cuervos ladrones*: llegan solos cada 10–17 min si hay despensa (huerto, taberna, mercado, molino); las urracas roban oro. |
+| Personalización | Fachadas por edificio, ropa con estrellas, globos. |
+
+Cada minijuego tiene 45 s de descanso tras jugarlo, guarda el récord y da recursos y hasta 2 estrellas.
 
 ## Las 8 ubicaciones
 
@@ -130,12 +153,15 @@ Todo lo descrito arriba en AR Android y maqueta 3D universal.
 - ✅ Cuentas por correo y burgos en Supabase; visitas reales donde los duendes comercian en el mercado.
 - iPhone: modo “sello impreso” (imagen rastreada por la cámara) para anclar el burgo sin instalar nada.
 
-**Fase 3 – VR y tiempo real**
+**Fase 3 – Actividades (entregada)**
+- ✅ Estrellas, peticiones por oficio, recolección a mano, expediciones, 5 minijuegos, fachadas, globos y ropa con estrellas.
+
+**Fase 4 – VR y tiempo real**
 - Modo VR inmersivo con visor.
 - Multijugador en tiempo real.
 - Revisar si se publica en tiendas (con app nativa ARKit para iPhone).
 
-**Fase 4 – Arte final**
+**Fase 5 – Arte final**
 Sustituir modelos procedurales por glTF generados con IA: Midjourney o Higgsfield para el concepto, Tripo AI para el modelo 3D con esqueleto (alternativa: Meshy).
 
 ## Preguntas abiertas

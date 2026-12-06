@@ -9,6 +9,8 @@ import { PERSONALITY_NAMES, styleById } from '../data/styles';
 import { speciesById } from '../data/species';
 import { NEIGHBORS } from '../data/neighbors';
 import { MAX_EXPANSIONS, rowsFor } from '../world/layout';
+import { MINIGAMES, MgId, SKINS, BALLOONS, EXPEDITIONS, skinDef } from '../data/activities';
+import type { Minigame } from '../minigames/types';
 import { cloud, cloudError, CloudNeighbor, CloudVisitor, de } from '../net/cloud';
 
 export function el<T extends HTMLElement = HTMLElement>(html: string): T {
@@ -55,7 +57,7 @@ export class UI {
   constructor(private root: HTMLElement, private game: Game, private opts: UIOptions) {
     this.hud = el(`<div id="hud">
       <div class="topbar">
-        <div class="resbar wood nail">${RES_KEYS.map((k) => `<div class="res" data-r="${k}">${icon(k)}<b>0</b></div>`).join('')}</div>
+        <div class="resbar wood nail">${RES_KEYS.map((k) => `<div class="res" data-r="${k}">${icon(k)}<b>0</b></div>`).join('')}<div class="res stars" data-r="stars" data-act="shop">${icon('star')}<b>0</b></div></div>
         <div class="ribbon parchment" data-act="city"><span class="cname"></span><small class="cpop"></small></div>
       </div>
       <div class="side">
@@ -66,6 +68,7 @@ export class UI {
         <button class="tool" data-act="build"><div class="disc wood">${icon('hammer')}</div><span>Construir</span></button>
         <button class="tool" data-act="goblins"><div class="disc wood">${icon('people')}</div><span>Duendes</span></button>
         <button class="tool" data-act="quests"><div class="disc wood">${icon('scroll')}</div><span>Misiones</span><i class="badge hidden"></i></button>
+        <button class="tool" data-act="play"><div class="disc wood">${icon('play')}</div><span>Juegos</span><i class="badge hidden" data-badge="req"></i></button>
         <button class="tool" data-act="expand"><div class="disc wood">${icon('expand')}</div><span>Expandir</span></button>
         <button class="tool" data-act="settings"><div class="disc wood">${icon('gear')}</div><span>Burgo</span></button>
       </div>
@@ -73,13 +76,14 @@ export class UI {
     this.sheet = el(`<section class="sheet parchment"><header class="sheet-head wood nail"><h3 class="carved"></h3><button class="seal" data-act="close" aria-label="Cerrar">${icon('close')}</button></header><div class="tabs hidden"></div><div class="sheet-body"></div></section>`);
     this.dialogue = el(`<section id="dialogue" class="parchment"><div class="who wood carved"></div><div class="text"></div><div class="choices"></div></section>`);
     this.toasts = el(`<div id="toasts"></div>`);
+    this.mg = el(`<div id="mg" class="hidden"><div class="mg-top parchment"><b class="mg-title"></b><span class="mg-score"></span><span class="mg-time"></span><button class="btn ghost mg-quit">Salir</button></div><p class="mg-hint parchment"></p><div class="mg-controls"></div></div>`);
     this.buildHint = el(`<div class="place-confirm hidden"><div class="hint-text parchment"></div>${opts.ar ? `<button class="btn wax" data-act="confirm-build">Construir aquí</button>` : ''}<button class="btn wood carved" data-act="cancel-build">Cancelar</button></div>`);
-    root.append(this.hud, this.sheet, this.dialogue, this.toasts, this.buildHint);
+    root.append(this.hud, this.sheet, this.dialogue, this.toasts, this.buildHint, this.mg);
 
     // Evitar que tocar la interfaz cuente como toque en el mundo AR
     root.addEventListener('beforexrselect', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest?.('button, input, .sheet, #dialogue, .resbar, .ribbon, .sizer, .hint, .place-confirm')) e.preventDefault();
+      if (t.closest?.('button, input, .sheet, #dialogue, .resbar, .ribbon, .sizer, .hint, .place-confirm, .mg-top, .mg-controls')) e.preventDefault();
     });
 
     this.hud.addEventListener('click', (e) => this.onAction((e.target as HTMLElement).closest('[data-act]')?.getAttribute('data-act')));
@@ -102,6 +106,10 @@ export class UI {
     game.on('goblins', () => this.refresh());
     game.on('quests', () => { this.updateBadge(); this.refresh(); });
     game.on('city', () => this.updateCity());
+    game.on('stars', () => this.refresh());
+    game.on('minigame', (m) => this.showMinigame(m));
+    game.on('minigame-result', (r) => this.showResult(r));
+    this.mg.querySelector('.mg-quit')!.addEventListener('click', () => game.activities.finish(true));
     game.on('buildmode', (t) => {
       this.buildHint.classList.toggle('hidden', !t);
       if (t) this.buildHint.querySelector('.hint-text')!.textContent = opts.ar ? `Apunta al suelo del burgo: ${buildingDef(t).name}` : `Toca el suelo: ${buildingDef(t).name}`;
@@ -114,6 +122,8 @@ export class UI {
     if (cloud.conflict) setTimeout(() => this.toast('Tu cuenta tiene otro burgo guardado. Abre «Burgo» para elegir cuál conservar.', 'info'), 2500);
   }
   private offCloud: () => void;
+  private mg: HTMLElement;
+  private mgTimer = 0;
 
   private lastSelectionPanel: (() => void) | null = null;
 
@@ -123,6 +133,8 @@ export class UI {
       case 'goblins': return this.openGoblins();
       case 'quests': return this.openQuests();
       case 'expand': return this.openExpand();
+      case 'play': return this.openPlay('juegos');
+      case 'shop': return this.openPlay('tienda');
       case 'settings': return this.openSettings();
       case 'city': return this.openSettings();
       case 'replace': return this.opts.onReplace?.();
@@ -147,6 +159,7 @@ export class UI {
       this.prevRes[k] = v;
       (node as HTMLElement).style.display = k === 'cristal' && v === 0 && !this.game.save.buildings.some((b) => b.type === 'torre') ? 'none' : '';
     }
+    this.hud.querySelector('[data-r="stars"] b')!.textContent = String(this.game.activities.save.stars);
     this.hud.querySelector('.cpop')!.textContent = `· ${this.game.population()}/${this.game.housing()} duendes · ánimo ${Math.round(this.game.avgMood() * 100)}%`;
   }
 
@@ -156,9 +169,14 @@ export class UI {
 
   private updateBadge() {
     const n = this.game.save.quests.filter((q) => q.status === 'offered' || (q.status === 'active' && (() => { const [p, t] = questById(q.id).progress(this.game.save); return p >= t; })())).length;
-    const b = this.hud.querySelector('.badge')!;
+    const b = this.hud.querySelector('[data-act="quests"] .badge')!;
     b.textContent = String(n);
     b.classList.toggle('hidden', n === 0);
+    const a = this.game.activities;
+    const ready = a.save.requests.filter((r) => { const [p, t] = a.reqProgress(r); return p >= t; }).length;
+    const rb = this.hud.querySelector('[data-badge="req"]')!;
+    rb.textContent = String(ready || a.save.requests.length);
+    rb.classList.toggle('hidden', a.save.requests.length === 0);
   }
 
   toast(text: string, kind = 'info') {
@@ -242,11 +260,16 @@ export class UI {
         </div>
         ${canUp ? `<div class="row"><small>Mejora:</small>${costHtml(costFor(def, b.level + 1), r)}</div>` : ''}
         ${b.condition < 0.98 ? `<div class="row"><small>Reparación:</small>${costHtml(g.repairCost(b), r)}</div>` : ''}
+        ${this.skinHtml(uid)}
+        ${b.type === 'globo' ? this.balloonHtml() : ''}
         ${b.type !== 'salon' ? `<hr class="ink"><button class="btn ghost" data-a="del">Derribar</button>` : ''}`;
     };
     const panel = () => this.openSheet(buildingDef(g.village.buildings.get(uid)?.data.type ?? 'cabana').name, draw, (body) => {
       body.querySelector('[data-a="up"]')?.addEventListener('click', () => g.upgrade(uid));
       body.querySelector('[data-a="fix"]')?.addEventListener('click', () => g.repair(uid));
+      body.querySelectorAll<HTMLElement>('[data-skin]').forEach((x) => x.addEventListener('click', () => { g.activities.setSkin(uid, x.dataset.skin!); this.refresh(); }));
+      body.querySelectorAll<HTMLElement>('[data-balloon]').forEach((x) => x.addEventListener('click', () => { g.activities.setBalloon(x.dataset.balloon!); this.refresh(); }));
+      body.querySelector('[data-play="globo"]')?.addEventListener('click', () => g.activities.start('globo'));
       const del = body.querySelector('[data-a="del"]') as HTMLButtonElement | null;
       del?.addEventListener('click', () => {
         if (del.dataset.sure) g.demolish(uid);
@@ -276,7 +299,7 @@ export class UI {
           <dl class="kv">${meter('Saciedad', d.hunger)}${meter('Energía', d.energy)}${meter('Ánimo', d.mood)}${meter('Amistad', d.friendship)}
           <dt>Hogar</dt><dd>${home}</dd><dt>Oficio</dt><dd>${job}</dd>
           ${d.away ? `<dt>Viaje</dt><dd>En ${esc(g.tripName(d))}</dd>` : ''}</dl>
-          <div class="row"><button class="btn wood carved" data-a="talk">Hablar</button><button class="btn wood carved" data-a="trip" ${d.away ? 'disabled' : ''}>Enviar de viaje</button></div>
+          <div class="row"><button class="btn wood carved" data-a="talk">Hablar</button><button class="btn wood carved" data-a="trip" ${d.away ? 'disabled' : ''}>Enviar de viaje</button><button class="btn wood carved" data-a="exped" ${d.away ? 'disabled' : ''}>${icon('beetle')} Expedición</button></div>
           ${!this.opts.ar && this.opts.onEnter ? `<div class="row"><button class="btn ghost" data-a="enter">Entrar al burgo con ${esc(d.name.split(' ')[0])}</button></div>` : ''}`;
       }
       const slot = this.wardrobeSlot;
@@ -284,7 +307,8 @@ export class UI {
       return `<div class="slots">${(Object.keys(SLOT_NAMES) as Slot[]).map((s) => `<button class="tab ${s === slot ? 'sel' : ''}" data-slot="${s}">${SLOT_NAMES[s]}</button>`).join('')}</div>
         <div class="items">${items.map((it) => {
           const locked = it.unlock && !g.save.questsDone.includes(it.unlock);
-          return `<button class="item ${d.outfit[slot] === it.id ? 'sel' : ''} ${locked ? 'locked' : ''}" data-item="${it.id}"><b>${it.name}</b><small>${locked ? 'Se gana con una misión' : it.desc}</small></button>`;
+          const pay = it.stars && !g.activities.owns(`garment:${slot}:${it.id}`);
+          return `<button class="item ${d.outfit[slot] === it.id ? 'sel' : ''} ${locked || pay ? 'locked' : ''}" data-item="${it.id}"><b>${it.name}</b><small>${locked ? 'Se gana con una misión' : pay ? `${icon('star')} ${it.stars} estrellas · ${it.desc}` : it.desc}</small></button>`;
         }).join('')}</div>
         <div class="field"><label>Tinte de ${SLOT_NAMES[slot].toLowerCase()}</label><div class="dyes">${DYES.map((c) => `<button class="dye ${d.colors[slot] === c.color ? 'sel' : ''}" data-dye="${c.color}" title="${c.name}" style="background:${hex(c.color)}"></button>`).join('')}</div></div>`;
     };
@@ -293,6 +317,7 @@ export class UI {
       body.querySelector('input')?.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') g.rename(id, (e.target as HTMLInputElement).value); });
       body.querySelector('[data-a="talk"]')?.addEventListener('click', () => this.talk(id));
       body.querySelector('[data-a="trip"]')?.addEventListener('click', () => this.openTrip(id));
+      body.querySelector('[data-a="exped"]')?.addEventListener('click', () => this.openExpedition(id));
       body.querySelector('[data-a="enter"]')?.addEventListener('click', () => { this.sheet.classList.remove('open'); this.opts.onEnter?.(id); });
       body.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => { this.wardrobeSlot = b.getAttribute('data-slot') as Slot; this.openGoblin(id, 'ropa'); }));
       body.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => g.setGarment(id, this.wardrobeSlot, b.getAttribute('data-item')!)));
@@ -386,7 +411,7 @@ export class UI {
     const g = this.game;
     this.openSheet(`Duendes de ${g.save.cityName}`, () => `<div class="gob-list">${g.save.goblins.map((d) => {
       const job = d.away ? `de viaje a ${esc(g.tripName(d))}` : d.jobId ? `trabaja en ${buildingDef(g.village.buildings.get(d.jobId)?.data.type ?? 'cabana').name.toLowerCase()}` : 'sin oficio';
-      const q = g.save.quests.find((x) => x.giver === d.id && x.status === 'offered');
+      const q = g.save.quests.find((x) => x.giver === d.id && x.status === 'offered') || g.activities.requestOf(d.id);
       return `<button class="gob-row" data-g="${d.id}"><span class="dot" style="background:${hex(d.skin)}"></span><span class="grow"><b>${esc(d.name)}${q ? ' ·  !' : ''}</b><small>${PERSONALITY_NAMES[d.personality]} · ${job}</small></span></button>`;
     }).join('')}</div><p class="note">Vivienda: ${g.population()} de ${g.housing()} camas. Construye cabañas para atraer vecinos.</p>`, (body) => {
       body.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => g.select({ kind: 'goblin', id: b.getAttribute('data-g')! })));
@@ -407,6 +432,135 @@ export class UI {
         return `<div class="quest ${q.status} ${ready ? 'ready' : ''}"><b>${def.title}</b><p>${def.goal}</p><p><i>${status}</i></p>${costHtml(def.reward, { madera: 1e9, piedra: 1e9, comida: 1e9, oro: 1e9, cristal: 1e9 })}</div>`;
       }).join('') + `<p class="note">Misiones completadas: ${g.save.questsDone.length}</p>`;
     }, () => {});
+  }
+
+  // ------------------------------------------------------------ juegos, peticiones y tienda
+  private playTab: 'juegos' | 'peticiones' | 'tienda' = 'juegos';
+
+  openPlay(tab: 'juegos' | 'peticiones' | 'tienda' = this.playTab) {
+    const g = this.game;
+    const a = g.activities;
+    this.playTab = tab;
+    const RICH = { madera: 1e9, piedra: 1e9, comida: 1e9, oro: 1e9, cristal: 1e9 };
+    const tabs = [
+      { id: 'juegos', label: 'Juegos', sel: tab === 'juegos' },
+      { id: 'peticiones', label: `Peticiones${a.save.requests.length ? ` (${a.save.requests.length})` : ''}`, sel: tab === 'peticiones' },
+      { id: 'tienda', label: 'Estrellas', sel: tab === 'tienda' },
+    ];
+    const render = () => {
+      const head = `<p class="stars-head">${icon('star')} <b>${a.save.stars}</b> estrellas</p>`;
+      if (tab === 'juegos') {
+        return head + `<div class="mg-list">${MINIGAMES.map((m) => {
+          const why = a.unavailable(m.id);
+          const cd = m.id === 'cuervos' ? 0 : a.cooldownLeft(m.id);
+          const best = a.save.best[m.id];
+          return `<div class="mg-card ${why ? 'off' : ''}"><div class="mg-ico">${icon(m.icon)}</div><div class="grow"><b>${m.name}</b><small>${why ?? m.desc}</small>${best ? `<small class="best">Récord: ${best}</small>` : ''}</div>
+            <button class="btn wax" data-play="${m.id}" ${why || cd ? 'disabled' : ''}>${cd ? `${cd} s` : 'Jugar'}</button></div>`;
+        }).join('')}</div><p class="note">Los juegos dan recursos y estrellas. Toca troncos, vetas y setas que aparecen por el burgo para recogerlos a mano.</p>`;
+      }
+      if (tab === 'peticiones') {
+        if (!a.save.requests.length) return head + `<p class="lore">Nadie necesita nada ahora mismo. Los duendes te pedirán favores según su oficio: búscalos con un rombo dorado sobre la cabeza.</p>`;
+        return head + a.save.requests.map((r) => {
+          const d = a.reqDef(r);
+          const who = g.save.goblins.find((x) => x.id === r.giver)?.name.split(' ')[0] ?? 'Alguien';
+          const [p, t] = a.reqProgress(r);
+          const ready = p >= t;
+          return `<div class="quest ${ready ? 'ready' : 'active'}"><b>${esc(who)}</b><p>${esc(a.reqText(r, 'goal'))}</p><p><i>${ready ? '¡Listo! Entrégalo.' : `${Math.max(0, p)} / ${t}`}</i></p>
+            <div class="row">${ready ? `<button class="btn wax" data-done="${r.id}">${d.give ? 'Entregar' : 'Recibir premio'}</button>` : d.play ? `<button class="btn wood carved" data-play="${d.play}">Jugar</button>` : ''}<button class="btn ghost" data-drop="${r.id}">Rechazar</button></div></div>`;
+        }).join('') + `<p class="note">Cada petición cumplida da estrellas, oro y amistad.</p>`;
+      }
+      const balloons = BALLOONS.map((b) => {
+        const own = b.stars === 0 || a.owns('balloon:' + b.id);
+        const cur = (a.save.balloonSkin ?? 'remiendos') === b.id;
+        return `<button class="item ${cur ? 'sel' : ''} ${own ? '' : 'locked'}" data-balloon="${b.id}"><span class="swatch" style="background:linear-gradient(90deg,${hex(b.a)} 50%,${hex(b.b)} 50%)"></span><b>${b.name}</b><small>${own ? (cur ? 'En uso' : 'Tuyo') : `${icon('star')} ${b.stars}`}</small></button>`;
+      }).join('');
+      const skins = SKINS.filter((s) => s.stars > 0).map((s) => `<div class="kvrow"><b>${s.name}</b><small>${a.owns('skin:' + s.id) ? 'Desbloqueada' : `${icon('star')} ${s.stars}`}</small></div>`).join('');
+      return head + `<p class="lore">Gana estrellas cumpliendo misiones y peticiones, jugando y con las expediciones. Gástalas en fachadas, ropa y globos.</p>
+        <h4>Globos</h4><div class="items">${balloons}</div>
+        <h4>Fachadas</h4><p class="note">Se aplican tocando un edificio. También aparecen planos en las expediciones.</p><div class="kvlist">${skins}</div>
+        <h4>Ropa</h4><p class="note">Las prendas con ${icon('star')} se compran desde el vestuario de cada duende.</p>`;
+    };
+    const bind = (body: HTMLElement) => {
+      body.querySelectorAll<HTMLElement>('[data-play]').forEach((b) => b.addEventListener('click', () => a.start(b.dataset.play as MgId)));
+      body.querySelectorAll<HTMLElement>('[data-done]').forEach((b) => b.addEventListener('click', () => { a.completeRequest(b.dataset.done!); this.openPlay('peticiones'); }));
+      body.querySelectorAll<HTMLElement>('[data-drop]').forEach((b) => b.addEventListener('click', () => { a.dropRequest(b.dataset.drop!); this.openPlay('peticiones'); }));
+      body.querySelectorAll<HTMLElement>('[data-balloon]').forEach((b) => b.addEventListener('click', () => { a.setBalloon(b.dataset.balloon!); this.refresh(); }));
+    };
+    this.openSheet('Juegos y favores', render, bind, tabs, (t) => this.openPlay(t as 'juegos' | 'peticiones' | 'tienda'));
+  }
+
+  private skinHtml(uid: string) {
+    const a = this.game.activities;
+    const cur = skinDef(a.save.skins[uid]).id;
+    return `<hr class="ink"><h4>Fachada</h4><div class="items skins">${SKINS.map((s) => {
+      const own = s.stars === 0 || a.owns('skin:' + s.id);
+      return `<button class="item ${cur === s.id ? 'sel' : ''} ${own ? '' : 'locked'}" data-skin="${s.id}"><b>${s.name}</b><small>${own ? s.desc : `${icon('star')} ${s.stars} · ${s.desc}`}</small></button>`;
+    }).join('')}</div>`;
+  }
+
+  private balloonHtml() {
+    const a = this.game.activities;
+    const cur = a.save.balloonSkin ?? 'remiendos';
+    return `<h4>Globo</h4><div class="items">${BALLOONS.map((b) => {
+      const own = b.stars === 0 || a.owns('balloon:' + b.id);
+      return `<button class="item ${cur === b.id ? 'sel' : ''} ${own ? '' : 'locked'}" data-balloon="${b.id}"><span class="swatch" style="background:linear-gradient(90deg,${hex(b.a)} 50%,${hex(b.b)} 50%)"></span><b>${b.name}</b><small>${own ? 'Tuyo' : `${icon('star')} ${b.stars}`}</small></button>`;
+    }).join('')}</div><div class="row"><button class="btn wax" data-play="globo">${icon('balloon')} Volar</button></div>`;
+  }
+
+  openExpedition(id: string) {
+    const g = this.game;
+    const gob = g.goblin(id);
+    if (!gob) return;
+    const first = gob.data.name.split(' ')[0];
+    this.openSheet(`Expedición de ${first}`, () => `<p class="lore">${esc(first)} saldrá con el escarabajo de carga a explorar. Vuelve con vetas, troncos y setas para recoger a mano en el burgo, y a veces estrellas o planos de fachadas.</p>
+      ${EXPEDITIONS.map((e) => `<div class="quest active"><b>${e.name}</b><p>${e.desc}</p><dl class="kv"><dt>Duración</dt><dd>~${Math.max(1, Math.round(e.seconds / 60))} min</dd></dl>${costHtml({ comida: e.food }, g.save.resources)}<div class="row"><button class="btn wax" data-exp="${e.tier}" ${g.save.resources.comida < e.food ? 'disabled' : ''}>Partir</button></div></div>`).join('')}`,
+    (body) => body.querySelectorAll<HTMLElement>('[data-exp]').forEach((b) => b.addEventListener('click', () => { if (g.activities.sendExpedition(id, Number(b.dataset.exp))) this.closeSheet(); })));
+  }
+
+  // ------------------------------------------------------------ minijuego en curso
+  private showMinigame(m: Minigame | null) {
+    clearInterval(this.mgTimer);
+    if (!m) { this.mg.classList.add('hidden'); this.hud.classList.remove('playing'); return; }
+    this.sheet.classList.remove('open');
+    this.current = null;
+    this.closeDialogue();
+    this.hud.classList.add('playing');
+    this.mg.classList.remove('hidden');
+    this.mg.querySelector('.mg-title')!.textContent = m.title;
+    const hint = this.mg.querySelector('.mg-hint') as HTMLElement;
+    hint.textContent = m.hint;
+    hint.classList.remove('fade');
+    setTimeout(() => hint.classList.add('fade'), 6000);
+    const ctr = this.mg.querySelector('.mg-controls') as HTMLElement;
+    ctr.innerHTML = '';
+    for (const c of m.controls) {
+      const b = el<HTMLButtonElement>(`<button class="btn wood carved mg-btn">${esc(c.label)}</button>`);
+      const up = () => { b.classList.remove('down'); this.game.activities.input(c.key, false); };
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); this.game.activities.input(c.key, true); if (!c.hold) setTimeout(up, 120); });
+      if (c.hold) for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, up);
+      ctr.append(b);
+    }
+    const tick = () => {
+      this.mg.querySelector('.mg-score')!.textContent = m.scoreText ?? `${m.score} ${m.scoreLabel}`;
+      this.mg.querySelector('.mg-time')!.textContent = m.time >= 0 ? `${Math.ceil(m.time)} s` : '';
+    };
+    tick();
+    this.mgTimer = window.setInterval(tick, 200);
+  }
+
+  private showResult(r: { id: MgId; title: string; quit: boolean; stars: number; score: number; reward: Partial<Resources>; text: string }) {
+    if (r.quit && r.id !== 'cuervos') return;
+    const best = this.game.activities.save.best[r.id];
+    const has = Object.values(r.reward).some((v) => (v ?? 0) > 0);
+    this.openSheet(r.title, () => `<p class="lore">${esc(r.text)}</p>
+      ${r.stars ? `<p class="stars-won">${icon('star').repeat(r.stars)} +${r.stars} ${r.stars === 1 ? 'estrella' : 'estrellas'}</p>` : ''}
+      ${has ? costHtml(Object.fromEntries(Object.entries(r.reward).filter(([, v]) => (v ?? 0) > 0)), { madera: 1e9, piedra: 1e9, comida: 1e9, oro: 1e9, cristal: 1e9 }) : ''}
+      ${best ? `<p class="note">Récord: ${best}${best === r.score && r.score > 0 ? ' · ¡nuevo!' : ''}</p>` : ''}
+      <div class="row"><button class="btn wood carved" data-a="again">Otra vez</button><button class="btn wax" data-a="ok">Seguir</button></div>`,
+    (body) => {
+      body.querySelector('[data-a="ok"]')?.addEventListener('click', () => this.closeSheet());
+      body.querySelector('[data-a="again"]')?.addEventListener('click', () => this.openPlay('juegos'));
+    });
   }
 
   openExpand() {
@@ -579,5 +733,7 @@ export class UI {
     this.dialogue.remove();
     this.toasts.remove();
     this.buildHint.remove();
+    this.mg.remove();
+    clearInterval(this.mgTimer);
   }
 }

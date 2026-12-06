@@ -281,3 +281,52 @@ blockquote.letter { margin: 6px 0 10px; padding: 8px 12px; border-left: 3px soli
 .conflict { margin: 4px 0 12px; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(139, 31, 31, 0.45); background: rgba(139, 31, 31, 0.07); }
 .conflict p { margin: 0 0 4px; }
 .name-edit input[type='email'], .name-edit input[data-in='code'] { font-family: var(--body); font-style: italic; font-size: 19px; }
+
+/* ---------- Estrellas, juegos y peticiones -------------------------------- */
+.res.stars { color: #ffe08a; cursor: pointer; }
+.res.stars svg { color: #ffd760; filter: drop-shadow(0 0 4px rgba(255, 210, 80, 0.6)); }
+.stars-head { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-family: var(--title); font-size: 18px; }
+.stars-head svg, .stars-won svg, .item small svg, .kvrow small svg { width: 16px; height: 16px; vertical-align: -3px; color: #c8941a; }
+.stars-won { font-family: var(--title); font-size: 20px; text-align: center; color: #8a5a10; }
+.stars-won svg { width: 26px; height: 26px; }
+.sheet-body h4 { font-family: var(--title); font-weight: 400; font-size: 17px; margin: 14px 0 6px; }
+.mg-list { display: flex; flex-direction: column; gap: 8px; }
+.mg-card { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; background: rgba(255, 248, 228, 0.5); border: 1px solid rgba(90, 55, 20, 0.22); }
+.mg-card.off { opacity: 0.55; }
+.mg-card .grow { flex: 1; min-width: 0; }
+.mg-card b { font-family: var(--title); font-weight: 400; font-size: 16px; display: block; }
+.mg-card small { display: block; font-size: 13px; color: var(--ink-soft); font-style: italic; line-height: 1.2; }
+.mg-card small.best { color: #7a5a1a; font-style: normal; margin-top: 2px; }
+.mg-card .btn { flex: none; min-width: 74px; }
+.mg-ico { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgba(90, 55, 20, 0.12); }
+.mg-ico svg { width: 26px; height: 26px; color: var(--ink); }
+.swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); float: right; }
+.kvlist { display: flex; flex-direction: column; gap: 2px; }
+.kvrow { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 2px; border-bottom: 1px dashed rgba(90, 55, 20, 0.2); }
+.kvrow b { font-family: var(--title); font-weight: 400; }
+.kvrow small { color: var(--ink-soft); }
+.row .btn svg { width: 18px; height: 18px; vertical-align: -4px; }
+
+/* ---------- Minijuego en curso -------------------------------------------- */
+#hud.playing .toolbar, #hud.playing .side, #hud.playing .ribbon { display: none; }
+#mg { position: fixed; inset: 0; pointer-events: none; }
+#mg > * { pointer-events: auto; }
+.mg-top { position: absolute; left: 50%; transform: translateX(-50%); top: calc(62px + var(--safe-top)); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; border-radius: 8px; max-width: calc(100% - 16px); white-space: nowrap; }
+.mg-title { font-family: var(--title); font-weight: 400; font-size: 17px; }
+.mg-score { font-size: 14px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; }
+.mg-time { font-family: var(--title); font-size: 18px; color: var(--wax); min-width: 2.2em; text-align: right; }
+.mg-top .btn { padding: 4px 10px; font-size: 14px; }
+.mg-hint { position: absolute; left: 50%; transform: translateX(-50%); top: calc(112px + var(--safe-top)); width: min(420px, calc(100% - 24px)); margin: 0; padding: 8px 14px; border-radius: 6px; font-size: 15px; text-align: center; transition: opacity 1s; pointer-events: none !important; }
+.mg-hint.fade { opacity: 0; }
+.mg-controls { position: absolute; left: 0; right: 0; bottom: calc(14px + var(--safe-bottom)); display: flex; justify-content: center; gap: 8px; padding: 0 8px; }
+.mg-btn { min-width: 64px; min-height: 56px; font-size: 17px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mg-btn.down { transform: translateY(2px) scale(0.96); filter: brightness(1.2); }
+@media (max-width: 440px) {
+  .toolbar { gap: 3px; padding: 0 4px; }
+  .tool { width: 52px; }
+  .tool .disc { width: 46px; height: 46px; }
+  .tool .disc svg { width: 24px; height: 24px; }
+  .tool span { font-size: 11px; }
+  .mg-title { display: none; }
+  .mg-btn { min-width: 54px; padding: 0 6px; }
+}

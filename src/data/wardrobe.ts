@@ -9,15 +9,16 @@ export interface Garment {
   desc: string;
   color: number; // tinte por defecto
   unlock?: string; // id de misión que lo desbloquea (opcional)
+  stars?: number; // o se compra con estrellas en la tienda
 }
 
 export const HATS: Garment[] = [
   { id: 'none', slot: 'hat', name: 'Sin sombrero', desc: 'Que se vean bien esas orejas.', color: 0xffffff },
   { id: 'puntiagudo', slot: 'hat', name: 'Gorro puntiagudo', desc: 'De fieltro, doblado por el viento.', color: 0x8e2b2b },
-  { id: 'mago', slot: 'hat', name: 'Sombrero de mago', desc: 'Ala ancha y estrellas bordadas.', color: 0x3a3a8a },
+  { id: 'mago', slot: 'hat', name: 'Sombrero de mago', desc: 'Ala ancha y estrellas bordadas.', color: 0x3a3a8a, stars: 3 },
   { id: 'capucha', slot: 'hat', name: 'Capucha de viajero', desc: 'Para caminos largos y lluvias cortas.', color: 0x5a6a3a },
   { id: 'hojas', slot: 'hat', name: 'Corona de hojas', desc: 'Tejida con hojas del roble más viejo.', color: 0x5a8a3a },
-  { id: 'casco', slot: 'hat', name: 'Yelmo con penacho', desc: 'Un poco grande, pero muy digno.', color: 0xb03a2a },
+  { id: 'casco', slot: 'hat', name: 'Yelmo con penacho', desc: 'Un poco grande, pero muy digno.', color: 0xb03a2a, stars: 4 },
   { id: 'boina', slot: 'hat', name: 'Boina de bardo', desc: 'Con pluma de faisán incluida.', color: 0x6a2a6a },
   { id: 'setero', slot: 'hat', name: 'Sombrero de seta', desc: 'Rojo con motas. No comestible.', color: 0xc03a2a },
   { id: 'corona', slot: 'hat', name: 'Corona dorada', desc: 'Solo para duendes muy importantes.', color: 0xd9a63e, unlock: 'q_salon' },
@@ -29,9 +30,9 @@ export const SHIRTS: Garment[] = [
   { id: 'chaleco', slot: 'shirt', name: 'Chaleco de pastor', desc: 'Lana sobre camisa blanca.', color: 0x3f6b3a },
   { id: 'malla', slot: 'shirt', name: 'Cota de malla', desc: 'Con tabardo del color del burgo.', color: 0x2f4b86 },
   { id: 'delantal', slot: 'shirt', name: 'Delantal de herrero', desc: 'Cuero chamuscado y orgullo.', color: 0x6a4a2a },
-  { id: 'toga', slot: 'shirt', name: 'Toga arcana', desc: 'Larga hasta las rodillas, huele a incienso.', color: 0x4a2a7a },
+  { id: 'toga', slot: 'shirt', name: 'Toga arcana', desc: 'Larga hasta las rodillas, huele a incienso.', color: 0x4a2a7a, stars: 3 },
   { id: 'capa', slot: 'shirt', name: 'Capa de explorador', desc: 'Túnica y capa al viento.', color: 0x8e2b2b },
-  { id: 'jubon', slot: 'shirt', name: 'Jubón acolchado', desc: 'Hombreras abullonadas, muy de corte.', color: 0xc9a13a },
+  { id: 'jubon', slot: 'shirt', name: 'Jubón acolchado', desc: 'Hombreras abullonadas, muy de corte.', color: 0xc9a13a, stars: 2 },
   { id: 'camisa', slot: 'shirt', name: 'Camisa con cordones', desc: 'Mangas anchas, cuello abierto.', color: 0xe8dcc0 },
 ];
 
@@ -50,9 +51,9 @@ export const SHOES: Garment[] = [
   { id: 'puntiagudos', slot: 'shoes', name: 'Zapatos rizados', desc: 'La punta se enrosca con elegancia.', color: 0x7a2a5a },
   { id: 'zuecos', slot: 'shoes', name: 'Zuecos de madera', desc: 'Clac, clac, clac.', color: 0xb08a5a },
   { id: 'sandalias', slot: 'shoes', name: 'Sandalias', desc: 'Frescas, con tiras cruzadas.', color: 0x8a6a40 },
-  { id: 'hierro', slot: 'shoes', name: 'Escarpes de hierro', desc: 'Pesados, pero nada los atraviesa.', color: 0x8a8a92 },
+  { id: 'hierro', slot: 'shoes', name: 'Escarpes de hierro', desc: 'Pesados, pero nada los atraviesa.', color: 0x8a8a92, stars: 2 },
   { id: 'descalzo', slot: 'shoes', name: 'Pies descalzos', desc: 'Peludos y felices.', color: 0x6a5040 },
-  { id: 'cascabel', slot: 'shoes', name: 'Botines de cascabel', desc: 'Se oyen llegar desde lejos.', color: 0x3a7a6a },
+  { id: 'cascabel', slot: 'shoes', name: 'Botines de cascabel', desc: 'Se oyen llegar desde lejos.', color: 0x3a7a6a, stars: 2 },
 ];
 
 export const WARDROBE: Record<Slot, Garment[]> = { hat: HATS, shirt: SHIRTS, pants: PANTS, shoes: SHOES };

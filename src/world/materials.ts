@@ -64,3 +64,21 @@ export function setNightFactor(n: number) {
   (m.window as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + n * 2.2;
   (m.crystal as THREE.MeshStandardMaterial).emissiveIntensity = 0.6 + n * 1.2;
 }
+
+/** Cambia los materiales compartidos de un objeto según una fachada (p. ej. tejado rojo → pizarra). */
+export function applySkin(obj: THREE.Object3D, map: Partial<Record<MatKey, MatKey>>) {
+  if (!Object.keys(map).length) return;
+  const m = getMaterials();
+  const keyOf = new Map<THREE.Material, MatKey>();
+  for (const k of Object.keys(m) as MatKey[]) keyOf.set(m[k], k);
+  const swap = (mat: THREE.Material) => {
+    const k = keyOf.get(mat);
+    const to = k ? map[k] : undefined;
+    return to ? m[to] : mat;
+  };
+  obj.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+  });
+}

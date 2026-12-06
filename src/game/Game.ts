@@ -18,6 +18,7 @@ import { WARDROBE } from '../data/wardrobe';
 import { cloud, cloudError, CloudVisitor, de } from '../net/cloud';
 import { MAX_EXPANSIONS, worldToCell } from '../world/layout';
 import { Rng } from '../util/random';
+import { Activities } from './Activities';
 
 export interface Choice { label: string; action?: () => void; primary?: boolean }
 export interface Dialogue { goblinId: string; name: string; text: string; choices: Choice[] }
@@ -39,6 +40,7 @@ export class Game {
   readonly nav: Nav;
   readonly goblins: Goblin[] = [];
   readonly physics: Physics;
+  readonly activities: Activities;
   selection: Selection = null;
   buildType: string | null = null;
   private handlers = new Map<string, Handler[]>();
@@ -76,6 +78,7 @@ export class Game {
       tryEat: (g) => this.tryEat(g),
       returnFromTrip: (g) => this.returnFromTrip(g),
     };
+    this.activities = new Activities(this);
     this.applyOfflineProgress();
     this.assignRoles();
     this.refreshQuestMarkers();
@@ -282,6 +285,7 @@ export class Game {
     for (const [r, v] of Object.entries(costFor(buildingDef(b.type), 1))) refund[r as ResKey] = Math.floor((v as number) * 0.5);
     this.give(refund);
     this.save.buildings.splice(idx, 1);
+    delete this.activities.save.skins[uidB];
     this.village.removeBuilding(uidB);
     this.nav.rebuild();
     this.assignRoles();
@@ -333,6 +337,8 @@ export class Game {
     for (const g of this.goblins) {
       if (g.guest) continue;
       const q = this.save.quests.find((x) => x.giver === g.id && x.status !== 'done');
+      const r = this.activities.requestOf(g.id);
+      if (!q && r) { const [p, t] = this.activities.reqProgress(r); g.setQuestMarker(p >= t ? 'questDone' : 'quest'); continue; }
       if (!q) g.setQuestMarker('none');
       else if (q.status === 'offered') g.setQuestMarker('quest');
       else g.setQuestMarker(questById(q.id).progress(this.save)[0] >= questById(q.id).progress(this.save)[1] ? 'questDone' : 'none');
@@ -372,9 +378,10 @@ export class Game {
     this.save.questsDone.push(id);
     this.save.quests = this.save.quests.filter((x) => x.status !== 'done');
     this.give(def.reward);
+    this.activities.addStars(1);
     const giver = this.goblin(q.giver);
     if (giver) { giver.data.friendship = Math.min(1, giver.data.friendship + 0.2); giver.react('happy'); giver.say('heart', 3); }
-    this.toast(`¡Misión cumplida! ${def.title}`, 'good');
+    this.toast(`¡Misión cumplida! ${def.title} (+1 estrella)`, 'good');
     this.refreshQuestMarkers();
     this.emit('quests');
   }
@@ -398,6 +405,17 @@ export class Game {
       if (q.status === 'offered') return { goblinId: id, name: d.name, text: def.intro, choices: [{ label: `Aceptar: ${def.goal}`, primary: true, action: () => { this.acceptQuest(q.id); g.say('heart'); g.release(); } }, { label: 'Ahora no', action: () => g.release() }] };
       if (p >= t) return { goblinId: id, name: d.name, text: def.thanks, choices: [{ label: 'Recibir recompensa', primary: true, action: () => { this.claimQuest(q.id); g.release(); } }] };
       return { goblinId: id, name: d.name, text: `¿Cómo va lo nuestro? ${def.goal}: llevamos ${Math.min(p, t)} de ${t}.`, choices: [close] };
+    }
+    const r = this.activities.requestOf(id);
+    if (r) {
+      const a = this.activities;
+      const def = a.reqDef(r);
+      const [p, t] = a.reqProgress(r);
+      if (p >= t) return { goblinId: id, name: d.name, text: def.give ? `${a.reqText(r, 'ask')}` : def.thanks, choices: [{ label: def.give ? `Dar ${t} de ${def.give}` : 'Recibir estrellas', primary: true, action: () => { a.completeRequest(r.id); g.release(); } }, close] };
+      const choices: Choice[] = [];
+      if (def.play) choices.push({ label: 'Ayudar ahora', primary: true, action: () => { g.release(); a.start(def.play!); } });
+      choices.push({ label: 'Ahora no', action: () => g.release() }, { label: 'No puedo ayudarte', action: () => { a.dropRequest(r.id); g.release(); } });
+      return { goblinId: id, name: d.name, text: p > 0 ? `${a.reqText(r, 'goal')}: llevamos ${p} de ${t}.` : a.reqText(r, 'ask'), choices };
     }
     let pool: string[];
     if (d.hunger < 0.3) pool = MOODS.hungry;
@@ -444,6 +462,7 @@ export class Game {
     if (!g) return;
     const gar = garment(slot, item);
     if (gar.unlock && !this.save.questsDone.includes(gar.unlock)) return this.toast('Esa prenda se desbloquea con una misión.', 'info');
+    if (!this.activities.garmentOk(slot, item)) return;
     g.data.outfit[slot] = item;
     this.save.stats.dressed++;
     g.rebuildModel();
@@ -501,6 +520,7 @@ export class Game {
 
   /** Nombre legible del destino de un viaje en curso. */
   tripName(d: GoblinData) {
+    if (d.away?.city.startsWith('expedicion')) return `expedición a ${d.away.cityName ?? 'tierras lejanas'}`;
     return d.away?.cityName ?? NEIGHBORS.find((n) => n.id === d.away?.city)?.name ?? 'tierras lejanas';
   }
 
@@ -508,7 +528,9 @@ export class Game {
     const a = g.data.away;
     if (!a) return true;
     const first = g.data.name.split(' ')[0];
-    if (a.visitId) {
+    if (a.city.startsWith('expedicion')) {
+      this.activities.expeditionReturn(g);
+    } else if (a.visitId) {
       if (!a.result) {
         if (!this.collecting.has(a.visitId)) void this.collectTrip(g, a.visitId);
         return false;
@@ -666,6 +688,7 @@ export class Game {
       }
       return;
     }
+    if (this.activities.active) { this.activities.tap(raycaster); return; }
     // Duendes (prioridad: son pequeños)
     raycaster.params.Points = { threshold: 0 };
     const roots = this.goblins.filter((g) => g.model.root.visible).map((g) => g.model.body);
@@ -680,6 +703,7 @@ export class Game {
         return;
       }
     }
+    if (this.activities.tap(raycaster)) return;
     const props = raycaster.intersectObjects(this.physics.meshes, false)[0];
     if (props) {
       const dir = raycaster.ray.direction.clone();
@@ -723,6 +747,7 @@ export class Game {
     }
     if (performance.now() > this.netAt) { this.netAt = performance.now() + 30000; void this.netTick(); }
     this.physics.step(dt);
+    this.activities.update(dt);
     // Anillo de selección
     const sel = this.selection;
     if (sel?.kind === 'goblin') {
