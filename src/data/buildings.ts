@@ -13,6 +13,8 @@ export interface BuildingDef {
   requires?: number; // nivel del Salón del Burgo necesario
   workers?: number;
   icon: string;
+  /** Decoración: barata, sin trabajadores y casi sin desgaste. */
+  deco?: boolean;
 }
 
 export const BUILDINGS: BuildingDef[] = [
@@ -28,6 +30,15 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'molino', name: 'Molino', desc: 'Muele grano: mucha más comida.', size: [2, 2], maxLevel: 3, baseCost: { madera: 45, piedra: 20 }, produce: { comida: 22 }, workers: 1, requires: 3, icon: 'mill' },
   { id: 'torre', name: 'Torre del Mago', desc: 'Destila cristales arcanos. Desbloquea maravillas.', size: [2, 2], maxLevel: 3, baseCost: { piedra: 60, oro: 30 }, produce: { cristal: 3 }, workers: 1, requires: 4, icon: 'crystal' },
   { id: 'globo', name: 'Torre del Globo', desc: 'Amarre de globos: entregas aéreas y paseos en globo sobre el burgo (en RA, por tu habitación).', size: [2, 2], maxLevel: 2, baseCost: { madera: 45, piedra: 15, oro: 20 }, happiness: 0.05, requires: 2, icon: 'balloon' },
+  // Decoración
+  { id: 'fuente', name: 'Fuente', desc: 'Agua que canta en la plaza. Mucho ánimo.', size: [2, 2], maxLevel: 1, baseCost: { piedra: 30, oro: 8 }, happiness: 0.06, icon: 'well', deco: true },
+  { id: 'estatua', name: 'Estatua del fundador', desc: 'Un duende de piedra que mira lejos.', size: [1, 1], maxLevel: 1, baseCost: { piedra: 20, oro: 5 }, happiness: 0.03, icon: 'star', deco: true },
+  { id: 'banco', name: 'Banco', desc: 'Para charlar y ver pasar las nubes.', size: [1, 1], maxLevel: 1, baseCost: { madera: 6 }, happiness: 0.015, icon: 'log', deco: true },
+  { id: 'parterre', name: 'Parterre de flores', desc: 'Flores de colores y un seto bajo.', size: [1, 1], maxLevel: 1, baseCost: { madera: 3, comida: 4 }, happiness: 0.015, icon: 'bread', deco: true },
+  { id: 'estandarte', name: 'Estandarte', desc: 'Los colores del burgo ondeando al viento.', size: [1, 1], maxLevel: 1, baseCost: { madera: 5, oro: 2 }, happiness: 0.015, icon: 'castle', deco: true },
+  { id: 'hoguera', name: 'Hoguera', desc: 'Fuego para cuentos y canciones nocturnas.', size: [1, 1], maxLevel: 1, baseCost: { madera: 8, piedra: 4 }, happiness: 0.025, icon: 'lamp', deco: true },
+  { id: 'arco', name: 'Arco florido', desc: 'Un arco de madera cubierto de flores.', size: [1, 1], maxLevel: 1, baseCost: { madera: 10, comida: 4 }, happiness: 0.02, icon: 'expand', deco: true },
+  { id: 'espantapajaros', name: 'Espantapájaros', desc: 'Asusta a los cuervos… a veces.', size: [1, 1], maxLevel: 1, baseCost: { madera: 4, comida: 2 }, happiness: 0.01, icon: 'people', deco: true },
   { id: 'salon', name: 'Salón del Burgo', desc: 'Corazón de la aldea. Mejorarlo desbloquea edificios y expansiones.', size: [3, 2], maxLevel: 4, baseCost: { madera: 40, piedra: 40, oro: 15 }, icon: 'castle' },
 ];
 

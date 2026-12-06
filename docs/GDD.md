@@ -59,7 +59,7 @@ Un pueblo medieval en miniatura que vive *dentro* de tu casa. La cámara del tel
 
 Madera · Piedra · Comida · Oro · Cristal arcano · **Estrellas** (prestigio: no se producen, se ganan jugando)
 
-## Edificios (13)
+## Edificios (13 + 8 decoraciones)
 
 | Edificio | Tamaño | Función | Desbloqueo |
 | --- | --- | --- | --- |
@@ -112,6 +112,28 @@ Desde **Expandir › Aldeas vecinas** se anclan hasta 4 aldeas alrededor del bur
 - La 1.ª aldea pide Salón nivel 1; la 2.ª, nivel 2; la 3.ª, nivel 3; la 4.ª, nivel 4. Fundar cuesta madera, piedra y oro (sube con cada aldea); crecer a nivel 2 y 3 también (el 3 pide cristal).
 - La producción se multiplica como la de los edificios (×1, ×1,8, ×2,6) y por el ánimo del burgo.
 - **Mesa:** islas de tierra con su corte de estratos, unidas por puentes de caballete con barandilla. **Pared:** explanadas del valle con camino de tierra, faroles y puentes de piedra donde cruza el río.
+
+## Clima y sucesos
+
+| Clima | Efecto |
+| --- | --- |
+| Soleado | Los duendes se animan poco a poco |
+| Nublado | — |
+| Lluvia | Huertos y molinos +40 % |
+| Tormenta | Huertos y molinos +40 %; cada rayo puede dañar un edificio |
+| Nevada | Comida −15 %, cristal +30 % |
+| Niebla | Los recursos a mano brotan el doble de rápido |
+
+- El clima cambia solo cada pocos minutos con pesos por bioma (más nieve en el paso nevado, más niebla en el pantano, más sol en el cañón).
+- Cada 2–4 minutos llega un suceso: cofre (oro), caravana (3 trueques durante ~3 min), duende viajero (se queda si hay cama) o fiesta (si hay taberna y buen ánimo: 35 s de baile y fuegos; al acabar, +15 % de ánimo y 1 estrella).
+
+## Decoración
+
+Fuente, estatua del fundador, banco, parterre, estandarte, hoguera, arco florido y espantapájaros: casillas 1×1 (fuente 2×2), coste bajo, algo de ánimo, desgaste mínimo y sin trabajadores.
+
+## Modo libre
+
+Partida aparte (se guarda en otra ranura y no sube a la nube). Recursos infinitos, estrellas y requisitos del Salón ignorados, ropa y fachadas desbloqueadas, sin sucesos al azar ni daños por rayos. Panel «Libre» con tres pestañas: cielo y sucesos (hora, velocidad, clima, lanzar sucesos), mundo (excavar todo, fundar aldeas, todo al máximo, reparar, lluvia de recursos, mudar a otro bioma) y duendes (invitar cualquiera de los 20 estilos, fiesta).
 
 ## Las 8 ubicaciones
 
@@ -177,12 +199,18 @@ Todo lo descrito arriba en AR Android y maqueta 3D universal.
 - ✅ Aldeas vecinas ancladas con puentes y caminos (4 parcelas, 4 tipos, 3 niveles).
 - ✅ Vegetación fotográfica (hojas, frondas y hierba reales).
 
-**Fase 5 – VR y tiempo real**
+**Fase 5 – Clima, sucesos y modo libre (entregada)**
+- ✅ Clima dinámico con efectos visuales y de juego.
+- ✅ Sucesos interactivos: cofre, caravana mercader, duende viajero y fiesta con fuegos artificiales.
+- ✅ 8 decoraciones colocables.
+- ✅ Modo libre con panel de control.
+
+**Fase 6 – VR y tiempo real**
 - Modo VR inmersivo con visor.
 - Multijugador en tiempo real.
 - Revisar si se publica en tiendas (con app nativa ARKit para iPhone).
 
-**Fase 6 – Arte final**
+**Fase 7 – Arte final**
 Sustituir modelos procedurales por glTF generados con IA: Midjourney o Higgsfield para el concepto, Tripo AI para el modelo 3D con esqueleto (alternativa: Meshy).
 
 ## Preguntas abiertas

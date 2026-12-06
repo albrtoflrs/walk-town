@@ -69,6 +69,21 @@ Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cá
 - **Aldeas vecinas** (Expandir › Aldeas vecinas): ancla hasta 4 aldeas junto a tu burgo —leñadora, cantera, granja o villa mercader—, cada una produce para ti y crece hasta nivel 3. En la mesa son islas de tierra unidas por **puentes de madera**; a través de la pared aparecen en el valle con **caminos y puentes de piedra** sobre el río.
 - Árboles, hierba y rocas con hojas y texturas fotográficas (CC0) y árboles lejanos sin facetas.
 
+## Clima, sucesos y modo libre (fase 5)
+
+| Nevada | Fiesta con fuegos artificiales | Lluvia |
+| --- | --- | --- |
+| ![](docs/img/nevada.jpg) | ![](docs/img/fiesta.jpg) | ![](docs/img/lluvia.jpg) |
+
+| Modo libre | Caravana mercader | Decoración |
+| --- | --- | --- |
+| ![](docs/img/modo-libre.jpg) | ![](docs/img/caravana.jpg) | ![](docs/img/decoracion.jpg) |
+
+- **Clima dinámico:** sol, nubes, lluvia, tormenta con relámpagos, nevada y niebla, según el lugar del burgo. Se ve (cielo con nubes, suelo mojado que brilla, tejados y árboles que se cubren de nieve) y se juega: la lluvia da +40 % a huertos y molinos, la nieve baja la comida y sube el cristal, la niebla hace brotar más setas y geodas y los rayos pueden dañar un edificio. El botón «Clima» del lateral dice qué hace el tiempo ahora.
+- **Sucesos al azar:** un **cofre del tesoro** que se abre a toques, una **caravana mercader** con tres trueques, un **duende viajero** que pide quedarse a vivir (con su retrato 3D) y la **fiesta del burgo**: todos bailan y cada toque en el suelo lanza **fuegos artificiales**.
+- **Decoración** (Construir › Decoración): fuente con agua, estatua del fundador, banco, parterre de flores, estandarte que ondea, hoguera, arco florido y espantapájaros. Baratos, dan ánimo y casi no se desgastan.
+- **Modo libre** (en el menú): una partida aparte, sin tocar tu burgo ni la nube, con recursos infinitos y todo desbloqueado. El panel «Libre» controla la hora y su velocidad, fija el clima, lanza cualquier suceso, invita a cualquiera de los 20 duendes, excava todo, funda todas las aldeas, sube todo al máximo y muda el burgo a otro lugar.
+
 ## Multijugador asíncrono
 
 Entra con tu correo en **Burgo › Cuenta y vecinos** (sin contraseña: llega un **código de 6 cifras** al correo). Tu burgo se guarda en la nube y aparece en el mapa de los demás. Envía duendes con mercancía a los burgos de otros jugadores: si allí hay mercado la venden y vuelven con oro (el anfitrión se lleva un 10 %). Los visitantes aparecen de verdad en tu burgo y firman en el libro de visitas. Detalles en [docs/GDD.md](docs/GDD.md#multijugador-asíncrono-supabase).

@@ -3,7 +3,7 @@ import { icon, FLOURISH } from './icons';
 import { BIOMES, Biome } from '../data/biomes';
 import { cityName } from '../data/names';
 import { SaveData, PlaceMode } from '../game/types';
-import { newGame, deleteSave } from '../game/Save';
+import { newGame, deleteSave, loadSave } from '../game/Save';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -61,14 +61,35 @@ export function showMenu(root: HTMLElement, existing: SaveData | null, arOk: boo
           <button class="btn ${arOk && existing!.mode !== 'maqueta' ? 'wood carved' : 'wax'}" data-a="maq">${icon('model')} Ver como maqueta</button>
           <button class="btn ghost" data-a="new">Fundar otro burgo</button>
         </div>
+        ${sandboxCard()}
         ${!arOk ? `<p class="note">Este navegador no permite realidad aumentada (en iPhone todavía no existe en Safari). Puedes jugar la maqueta 3D; el modo con sello impreso para iPhone llega en la siguiente fase.</p>` : ''}`;
       charter.querySelector('[data-a="ar"]')?.addEventListener('click', () => finish({ save: existing!, view: 'ar' }));
       charter.querySelector('[data-a="maq"]')!.addEventListener('click', () => finish({ save: existing!, view: 'maqueta' }));
       charter.querySelector('[data-a="new"]')!.addEventListener('click', () => form(true));
+      bindSandbox();
     };
 
-    const form = (replacing = false) => {
-      charter.innerHTML = `<h2>Carta de Fundación</h2><p class="sub">Por la presente se funda un burgo de duendes…</p>${FLOURISH}
+    // Modo libre: todo gratis y desbloqueado, en una partida aparte
+    const sandboxSave = loadSave(true);
+    const sandboxCard = () => `<button class="sandbox-card" data-a="sandbox">${icon('sandbox')}<span><b>Modo libre</b><small>Recursos infinitos, todo desbloqueado y control del clima, la hora y los sucesos. Se guarda aparte de tu burgo.</small></span></button>`;
+    const bindSandbox = () => charter.querySelector('[data-a="sandbox"]')?.addEventListener('click', sandboxScreen);
+    const sandboxScreen = () => {
+      const s = loadSave(true) ?? sandboxSave;
+      charter.innerHTML = `<h2>Modo libre</h2><p class="sub">Construye sin límites: nada cuesta, todo está abierto y tú mandas en el cielo.</p>${FLOURISH}
+        <div class="actions">
+          ${s ? `${arOk && s.mode !== 'maqueta' ? `<button class="btn wax" data-a="sar">${icon('ar')} Seguir con ${s.cityName} (RA)</button>` : ''}<button class="btn ${arOk && s.mode !== 'maqueta' ? 'wood carved' : 'wax'}" data-a="smaq">${icon('model')} Seguir con ${s.cityName}</button>` : ''}
+          <button class="btn ${s ? 'ghost' : 'wax'}" data-a="snew">Nuevo burgo libre</button>
+          <button class="btn ghost" data-a="back">Volver</button>
+        </div>
+        <p class="note">El modo libre no toca tu burgo ni se sube a la nube.</p>`;
+      charter.querySelector('[data-a="sar"]')?.addEventListener('click', () => finish({ save: s!, view: 'ar' }));
+      charter.querySelector('[data-a="smaq"]')?.addEventListener('click', () => finish({ save: s!, view: 'maqueta' }));
+      charter.querySelector('[data-a="snew"]')!.addEventListener('click', () => form(false, true));
+      charter.querySelector('[data-a="back"]')!.addEventListener('click', () => (existing ? welcome() : form()));
+    };
+
+    const form = (replacing = false, sandbox = false) => {
+      charter.innerHTML = `<h2>${sandbox ? 'Burgo libre' : 'Carta de Fundación'}</h2><p class="sub">${sandbox ? 'Elige dónde y cómo; el resto, sin límites.' : 'Por la presente se funda un burgo de duendes…'}</p>${FLOURISH}
         <div class="field"><label>Nombre del burgo</label><div class="quill-input"><input maxlength="32" value="${cityName()}" aria-label="Nombre del burgo"><button class="dice" data-a="dice" aria-label="Otro nombre">${icon('dice')}</button></div></div>
         <div class="field"><label>Lugar de fundación</label><div class="biomes">${BIOMES.map((b) => `<button class="biome ${b.id === biome ? 'sel' : ''}" data-b="${b.id}"><div class="vista">${vista(b)}</div><div class="txt"><b>${b.name}</b><i>${b.lore}</i></div></button>`).join('')}</div></div>
         <div class="field"><label>¿Dónde vivirá?</label><div class="placement">
@@ -81,8 +102,10 @@ export function showMenu(root: HTMLElement, existing: SaveData | null, arOk: boo
           <button class="place ${maquetaShape === 'wall' ? 'sel' : ''}" data-s="wall"><b>Pared pintada</b><small>El burgo dentro de un muro</small></button>
           <button class="place ${maquetaShape === 'floor' ? 'sel' : ''}" data-s="floor"><b>Sobre la mesa</b><small>Diorama de tierra</small></button>
         </div></div></div>
-        <div class="actions"><button class="btn wax" data-a="go">Sellar la carta y fundar</button>${existing ? `<button class="btn ghost" data-a="back">Volver</button>` : ''}</div>
-        ${replacing ? `<p class="note">Fundar un burgo nuevo reemplaza a ${existing!.cityName}. (Varios burgos a la vez llegan en la fase 2.)</p>` : ''}`;
+        <div class="actions"><button class="btn wax" data-a="go">${sandbox ? 'Abrir el modo libre' : 'Sellar la carta y fundar'}</button>${existing || sandbox ? `<button class="btn ghost" data-a="back">Volver</button>` : ''}</div>
+        ${replacing ? `<p class="note">Fundar un burgo nuevo reemplaza a ${existing!.cityName}. (Varios burgos a la vez llegan en la fase 2.)</p>` : ''}
+        ${sandbox ? (sandboxSave ? `<p class="note">Reemplaza el burgo libre anterior (${sandboxSave.cityName}). Tu burgo de verdad no se toca.</p>` : '') : !existing ? sandboxCard() : ''}`;
+      bindSandbox();
       const input = charter.querySelector('input') as HTMLInputElement;
       charter.querySelector('[data-a="dice"]')!.addEventListener('click', () => (input.value = cityName()));
       charter.querySelectorAll('[data-b]').forEach((b) => b.addEventListener('click', () => {
@@ -100,12 +123,14 @@ export function showMenu(root: HTMLElement, existing: SaveData | null, arOk: boo
         maquetaShape = b.getAttribute('data-s') as 'wall' | 'floor';
         charter.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('sel', x === b));
       }));
-      charter.querySelector('[data-a="back"]')?.addEventListener('click', welcome);
+      charter.querySelector('[data-a="back"]')?.addEventListener('click', () => (sandbox ? sandboxScreen() : welcome()));
       charter.querySelector('[data-a="go"]')!.addEventListener('click', () => {
         const name = input.value.trim() || cityName();
         if (replacing) deleteSave();
+        if (sandbox) deleteSave(true);
         const placeMode: PlaceMode = mode === 'maqueta' ? maquetaShape : mode;
         const save = newGame(name, biome, placeMode);
+        if (sandbox) save.sandbox = true;
         finish({ save, view: mode === 'maqueta' ? 'maqueta' : 'ar' });
       });
     };

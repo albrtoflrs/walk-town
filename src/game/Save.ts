@@ -4,10 +4,12 @@ import { goblinName } from '../data/names';
 import { Rng } from '../util/random';
 
 const KEY = 'walktown.save.v1';
+/** El modo libre se guarda aparte: nunca pisa el burgo de verdad. */
+const SANDBOX_KEY = 'walktown.sandbox.v1';
 
-export function loadSave(): SaveData | null {
+export function loadSave(sandbox = false): SaveData | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(sandbox ? SANDBOX_KEY : KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as SaveData;
     if (s.version !== 1) return null;
@@ -20,14 +22,14 @@ export function loadSave(): SaveData | null {
 export function writeSave(s: SaveData) {
   s.lastSeen = Date.now();
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(s.sandbox ? SANDBOX_KEY : KEY, JSON.stringify(s));
   } catch {
     /* almacenamiento lleno o privado: se ignora */
   }
 }
 
-export function deleteSave() {
-  localStorage.removeItem(KEY);
+export function deleteSave(sandbox = false) {
+  localStorage.removeItem(sandbox ? SANDBOX_KEY : KEY);
 }
 
 let uidCounter = 0;

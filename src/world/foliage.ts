@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyWeather } from './Weather';
 import { Rng } from '../util/random';
 import { getTextures } from './textures';
 import { windify } from './Vegetation';
@@ -69,6 +70,9 @@ export function foliageMaterials(): FolMats {
     aoMap: bk.arm ?? null, roughnessMap: bk.arm ?? null,
   });
   windify(bark, 0.012, 1.6);
+  applyWeather(leaves, 0.9);
+  applyWeather(fronds, 0.9);
+  applyWeather(bark, 0.6);
   mats = { leaves, fronds, grass, bark };
   return mats;
 }

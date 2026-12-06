@@ -14,6 +14,11 @@ import { NEIGHBORS } from '../data/neighbors';
 import { MAX_EXPANSIONS, rowsFor } from '../world/layout';
 import { MINIGAMES, MgId, SKINS, BALLOONS, EXPEDITIONS, skinDef } from '../data/activities';
 import type { Minigame } from '../minigames/types';
+import { EVENT_DEFS } from '../game/Events';
+import { WEATHERS, WeatherKind } from '../world/Weather';
+import { BIOMES } from '../data/biomes';
+import { STYLES } from '../data/styles';
+import { freeSpots } from '../minigames/types';
 import { cloud, cloudError, CloudNeighbor, CloudVisitor, de } from '../net/cloud';
 
 export function el<T extends HTMLElement = HTMLElement>(html: string): T {
@@ -76,6 +81,8 @@ export class UI {
       </div>
       <div class="side">
         <button class="tool" data-act="time"><div class="disc wood">${icon('sun')}</div><span>Tiempo</span></button>
+        <button class="tool wx" data-act="weather"><div class="disc wood">${icon('sun')}</div><span>Clima</span><i class="badge hidden" data-badge="ev">!</i></button>
+        ${game.sandbox ? `<button class="tool libre" data-act="libre"><div class="disc wax">${icon('sandbox')}</div><span>Libre</span></button>` : ''}
         ${opts.ar ? `<button class="tool" data-act="replace"><div class="disc wood">${icon('ar')}</div><span>Mover</span></button>` : ''}
       </div>
       <div class="toolbar">
@@ -129,6 +136,11 @@ export class UI {
     game.on('city', () => this.updateCity());
     game.on('stars', () => this.refresh());
     game.on('minigame', (m) => this.showMinigame(m));
+    for (const ev of ['weather', 'fiesta', 'visitors']) game.on(ev, () => { this.updateWeatherChip(); this.refresh(); });
+    game.on('open-caravan', () => this.openCaravan());
+    game.on('open-traveler', () => this.openTraveler());
+    this.chipTimer = window.setInterval(() => this.updateWeatherChip(), 1000);
+    this.hud.querySelector('.ribbon')!.classList.toggle('libre', game.sandbox);
     game.on('minigame-result', (r) => this.showResult(r));
     this.mg.querySelector('.mg-quit')!.addEventListener('click', () => game.activities.finish(true));
     game.on('buildmode', (t) => {
@@ -143,6 +155,7 @@ export class UI {
     if (cloud.conflict) setTimeout(() => this.toast('Tu cuenta tiene otro burgo guardado. Abre «Burgo» para elegir cuál conservar.', 'info'), 2500);
   }
   private offCloud: () => void;
+  private chipTimer = 0;
   private lastHtml = '';
   private pressing = false;
   private pendingDraw = false;
@@ -162,6 +175,8 @@ export class UI {
       case 'settings': return this.openSettings();
       case 'city': return this.openSettings();
       case 'replace': return this.opts.onReplace?.();
+      case 'weather': return this.openWeather();
+      case 'libre': return this.openSandbox();
       case 'time': {
         const v = this.game.village;
         v.timeSpeed = v.timeSpeed === 1 ? 12 : v.timeSpeed === 12 ? 0 : 1;
@@ -185,6 +200,17 @@ export class UI {
     }
     this.hud.querySelector('[data-r="stars"] b')!.textContent = String(this.game.activities.save.stars);
     this.hud.querySelector('.cpop')!.textContent = `· ${this.game.population()}/${this.game.housing()} duendes · ánimo ${Math.round(this.game.avgMood() * 100)}%`;
+  }
+
+  private updateWeatherChip() {
+    const s = this.game.events.status();
+    const chip = this.hud.querySelector('[data-act="weather"]');
+    if (!chip) return;
+    const ic = s.fiesta > 0 ? 'party' : s.icon;
+    const disc = chip.querySelector('.disc')!;
+    if (disc.getAttribute('data-ic') !== ic) { disc.setAttribute('data-ic', ic); disc.innerHTML = icon(ic); }
+    chip.querySelector('span')!.textContent = s.fiesta > 0 ? `Fiesta ${Math.ceil(s.fiesta)}s` : s.weather;
+    chip.querySelector('[data-badge="ev"]')!.classList.toggle('hidden', !(s.caravan || s.traveler));
   }
 
   private updateCity() {
@@ -248,22 +274,158 @@ export class UI {
 
   openBuild() {
     const g = this.game;
+    const tab = this.buildTab;
+    const tabs = [{ id: 'edificios', label: 'Edificios', sel: tab === 'edificios' }, { id: 'deco', label: 'Decoración', sel: tab === 'deco' }];
     this.openSheet('Construir', () => {
       const r = g.save.resources;
-      return `<p class="lore">Elige qué levantar. Los edificios miran siempre hacia ti.</p><div class="cards">${Game.allBuildable().map((d) => {
-        const locked = d.requires && g.salonLevel < d.requires;
+      const list = Game.allBuildable().filter((d) => !!d.deco === (tab === 'deco'));
+      return `<p class="lore">${tab === 'deco' ? 'Adornos para la plaza y los caminos: baratos, alegran a los duendes y apenas se desgastan.' : 'Elige qué levantar. Los edificios miran siempre hacia ti.'}</p><div class="cards ${tab === 'deco' ? 'deco' : ''}">${list.map((d) => {
+        const locked = d.requires && g.salonLevel < d.requires && !g.sandbox;
         const th = buildingThumb(d.id, 1, 150);
         return `<button class="card ${locked ? 'locked' : ''}" data-b="${d.id}">${th ? `<span class="bthumb"><img src="${th}" alt=""></span>` : `<span class="ic">${icon(d.icon)}</span>`}<b>${d.name}</b><p>${d.desc}</p>${locked ? `<span class="lock">Salón del Burgo nivel ${d.requires}</span>` : costHtml(costFor(d, 1), r)}</button>`;
       }).join('')}</div>`;
     }, (body) => {
       body.querySelectorAll('[data-b]').forEach((b) => b.addEventListener('click', () => {
         const d = buildingDef(b.getAttribute('data-b')!);
-        if (d.requires && g.salonLevel < d.requires) return this.toast(`Mejora el Salón del Burgo a nivel ${d.requires}.`, 'warn');
+        if (d.requires && g.salonLevel < d.requires && !g.sandbox) return this.toast(`Mejora el Salón del Burgo a nivel ${d.requires}.`, 'warn');
         if (!g.canAfford(costFor(d, 1))) return this.toast('Faltan recursos.', 'warn');
         this.closeSheet();
         g.startBuild(d.id);
       }));
+    }, tabs, (t) => { this.buildTab = t as 'edificios' | 'deco'; this.openBuild(); });
+  }
+  private buildTab: 'edificios' | 'deco' = 'edificios';
+
+  // ------------------------------------------------------------ clima y sucesos
+  private openWeather() {
+    const g = this.game;
+    const ev = g.events;
+    this.openSheet('Clima y sucesos', () => {
+      const s = ev.status();
+      return `<div class="wx-now"><span class="wx-ic">${icon(s.icon)}</span><div><b>${s.weather}</b><p>${s.effect}</p></div></div>
+        <div class="wx-list">${WEATHERS.map((w) => `<span class="wx-pill ${w.id === ev.weather ? 'sel' : ''}">${icon(w.icon)}${w.name}</span>`).join('')}</div>
+        <p class="note">El tiempo cambia solo cada pocos minutos según el lugar del burgo.</p>
+        <h4 class="section">Ahora en el burgo</h4>
+        <div class="ev-list">
+          ${s.fiesta > 0 ? `<div class="ev on">${icon('party')}<span><b>Fiesta</b><small>Quedan ${Math.ceil(s.fiesta)} s. Toca el suelo para lanzar fuegos artificiales.</small></span></div>` : ''}
+          ${s.caravan ? `<button class="ev on" data-a="caravan">${icon('cart')}<span><b>Caravana mercader</b><small>Tiene trueques para ti.</small></span></button>` : ''}
+          ${s.traveler ? `<button class="ev on" data-a="traveler">${icon('travel')}<span><b>Duende viajero</b><small>Quiere quedarse a vivir.</small></span></button>` : ''}
+          ${!s.fiesta && !s.caravan && !s.traveler ? `<p class="note">Todo tranquilo. De vez en cuando llegan cofres, caravanas, viajeros y fiestas: estate atento.</p>` : ''}
+        </div>`;
+    }, (body) => {
+      body.querySelector('[data-a="caravan"]')?.addEventListener('click', () => this.openCaravan());
+      body.querySelector('[data-a="traveler"]')?.addEventListener('click', () => this.openTraveler());
     });
+  }
+
+  private openCaravan() {
+    const g = this.game;
+    const ev = g.events;
+    const st = ev.visitorStyle('caravana');
+    const face = st ? portrait(appearanceOf(st), 'head', 120) : '';
+    const list = (p: Partial<Resources>) => Object.entries(p).map(([k, v]) => `<span>${icon(k)}${v}</span>`).join('');
+    this.openSheet('Caravana mercader', () => {
+      if (!ev.caravanHere && !ev.offers.some((o) => !o.done)) return `<p class="lore">La caravana ya se ha ido. Volverá otro día.</p>`;
+      return `<div class="visitor">${face ? `<img src="${face}" alt="">` : ''}<blockquote class="letter">«¡Buenas, vecinos! Traigo de todo un poco. ¿Hacemos tratos?»</blockquote></div>
+        <div class="offers">${ev.offers.map((o, i) => `<div class="offer ${o.done ? 'done' : ''}"><div class="give"><small>Das</small>${list(o.give)}</div><span class="arrow">➜</span><div class="get"><small>Recibes</small>${list(o.get)}${o.stars ? `<span>${icon('star')}${o.stars}</span>` : ''}</div>
+          <button class="btn ${o.done ? 'ghost' : 'wax'}" data-o="${i}" ${o.done || !g.canAfford(o.give) ? 'disabled' : ''}>${o.done ? 'Hecho' : 'Cambiar'}</button></div>`).join('')}</div>
+        <p class="note">La caravana se queda unos minutos.</p>`;
+    }, (body) => body.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => b.addEventListener('click', () => { ev.trade(+b.dataset.o!); this.refresh(); })));
+  }
+
+  private openTraveler() {
+    const g = this.game;
+    const ev = g.events;
+    const st = ev.visitorStyle('viajero');
+    if (!st) return;
+    const face = portrait(appearanceOf(st), 'full', 200);
+    this.openSheet('Duende viajero', () => {
+      if (!ev.visitorStyle('viajero')) return `<p class="lore">El viajero siguió su camino.</p>`;
+      const free = g.housing() - g.population();
+      return `<div class="visitor big">${face ? `<img src="${face}" alt="">` : ''}<div><b>${esc(st.name)}</b><small>${PERSONALITY_NAMES[st.personality]} · ${speciesById(st.species).name}</small>
+        <blockquote class="letter">«Vengo de muy lejos y me encanta vuestro burgo. ¿Me puedo quedar a vivir?»</blockquote></div></div>
+        <p class="note">${g.sandbox ? 'En el modo libre siempre hay sitio.' : free > 0 ? `Hay ${free} cama${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}.` : 'No queda ninguna cama: construye o mejora una cabaña primero.'}</p>
+        <div class="row"><button class="btn wax" data-a="yes" ${!g.sandbox && free <= 0 ? 'disabled' : ''}>¡Bienvenido!</button><button class="btn wood carved" data-a="no">Hoy no</button></div>`;
+    }, (body) => {
+      body.querySelector('[data-a="yes"]')?.addEventListener('click', () => { if (ev.welcome(true)) this.closeSheet(); });
+      body.querySelector('[data-a="no"]')?.addEventListener('click', () => { ev.welcome(false); this.closeSheet(); });
+    });
+  }
+
+  // ------------------------------------------------------------ modo libre
+  private libreTab: 'mundo' | 'cielo' | 'duendes' = 'cielo';
+
+  private openSandbox(tab = this.libreTab) {
+    const g = this.game;
+    const v = g.village;
+    const ev = g.events;
+    this.libreTab = tab;
+    const tabs = [{ id: 'cielo', label: 'Cielo y sucesos', sel: tab === 'cielo' }, { id: 'mundo', label: 'Mundo', sel: tab === 'mundo' }, { id: 'duendes', label: 'Duendes', sel: tab === 'duendes' }];
+    const render = () => {
+      if (tab === 'cielo') return `<div class="field"><label>Hora del día</label><input type="range" class="slider" data-in="hour" min="0" max="100" value="${Math.round(v.time * 100)}"><div class="hours"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span></div></div>
+        <div class="field"><label>Velocidad del tiempo</label><div class="row">${[[0, 'Pausa'], [1, 'Normal'], [12, '×12'], [60, '×60']].map(([s, n]) => `<button class="btn ${v.timeSpeed === s ? 'wax' : 'wood carved'}" data-speed="${s}">${n}</button>`).join('')}</div></div>
+        <div class="field"><label>Clima</label><div class="wx-grid">${WEATHERS.map((w) => `<button class="wx-btn ${!ev.autoWeather && ev.weather === w.id ? 'sel' : ''}" data-wx="${w.id}">${icon(w.icon)}<b>${w.name}</b></button>`).join('')}<button class="wx-btn ${ev.autoWeather ? 'sel' : ''}" data-wx="auto">${icon('dice')}<b>Automático</b></button></div></div>
+        <div class="field"><label>Lanzar un suceso</label><div class="ev-grid">${EVENT_DEFS.map((e) => `<button class="ev-btn" data-ev="${e.id}">${icon(e.icon)}<b>${e.name}</b><small>${e.desc}</small></button>`).join('')}</div></div>`;
+      if (tab === 'mundo') return `<div class="field"><label>Herramientas</label><div class="ev-grid">
+          <button class="ev-btn" data-w="dig">${icon('expand')}<b>Excavar todo</b><small>El burgo llega al fondo (${g.save.expansions}/${MAX_EXPANSIONS}).</small></button>
+          <button class="ev-btn" data-w="hamlets">${icon('travel')}<b>Fundar las aldeas</b><small>Ocupa todas las parcelas vecinas.</small></button>
+          <button class="ev-btn" data-w="max">${icon('star')}<b>Todo al máximo</b><small>Edificios y aldeas a su nivel más alto.</small></button>
+          <button class="ev-btn" data-w="fix">${icon('hammer')}<b>Reparar todo</b><small>Todo como nuevo.</small></button>
+          <button class="ev-btn" data-w="nodes">${icon('chest')}<b>Lluvia de recursos</b><small>Troncos, vetas, setas y geodas para recoger.</small></button>
+        </div></div>
+        <div class="field"><label>Mudar el burgo a otro lugar</label><div class="biome-pick">${BIOMES.map((b) => `<button class="btn ${b.id === g.save.biomeId ? 'wax' : 'wood carved'}" data-biome="${b.id}">${b.name}</button>`).join('')}</div>
+        <p class="note">El burgo se vuelve a abrir en el lugar elegido, con todo lo construido.</p></div>`;
+      return `<p class="lore">Toca un duende para invitarlo al burgo. En el modo libre no hace falta cama.</p>
+        <div class="summon">${STYLES.map((st) => { const f = portrait(appearanceOf(st), 'head', 96); return `<button class="sum" data-st="${st.id}">${f ? `<img src="${f}" alt="">` : ''}<small>${esc(st.name)}</small></button>`; }).join('')}</div>
+        <div class="row"><button class="btn wood carved" data-a="party">${icon('party')} Fiesta para todos</button></div>`;
+    };
+    this.openSheet('Modo libre', render, (body) => {
+      const hour = body.querySelector<HTMLInputElement>('[data-in="hour"]');
+      hour?.addEventListener('input', () => { v.time = +hour.value / 100; });
+      body.querySelectorAll<HTMLElement>('[data-speed]').forEach((b) => b.addEventListener('click', () => { v.timeSpeed = +b.dataset.speed!; this.refresh(); }));
+      body.querySelectorAll<HTMLElement>('[data-wx]').forEach((b) => b.addEventListener('click', () => {
+        const w = b.dataset.wx!;
+        if (w === 'auto') { ev.autoWeather = true; this.toast('El clima vuelve a cambiar solo.'); }
+        else { ev.autoWeather = false; ev.setWeather(w as WeatherKind); }
+        this.refresh();
+      }));
+      body.querySelectorAll<HTMLElement>('[data-ev]').forEach((b) => b.addEventListener('click', () => { if (ev.trigger(b.dataset.ev as never)) this.closeSheet(); }));
+      body.querySelectorAll<HTMLElement>('[data-w]').forEach((b) => b.addEventListener('click', () => { this.worldTool(b.dataset.w!); this.refresh(); }));
+      body.querySelectorAll<HTMLElement>('[data-biome]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.biome === g.save.biomeId) return;
+        g.persist();
+        const s = JSON.parse(JSON.stringify(g.save)) as SaveData;
+        s.biomeId = b.dataset.biome!;
+        this.opts.onLoadSave?.(s);
+      }));
+      body.querySelectorAll<HTMLElement>('[data-st]').forEach((b) => b.addEventListener('click', () => {
+        const st = STYLES.find((x) => x.id === b.dataset.st)!;
+        const p = freeSpots(g, 1, 1)[0];
+        g.adopt(st, p?.x ?? 0, p?.z ?? 2);
+      }));
+      body.querySelector('[data-a="party"]')?.addEventListener('click', () => { if (ev.trigger('fiesta')) this.closeSheet(); });
+    }, tabs, (t) => this.openSandbox(t as 'mundo' | 'cielo' | 'duendes'));
+  }
+
+  private worldTool(id: string) {
+    const g = this.game;
+    g.quiet = true;
+    try { this.worldToolRun(id); } finally { g.quiet = false; }
+  }
+
+  private worldToolRun(id: string) {
+    const g = this.game;
+    if (id === 'dig') { let n = 0; while (g.save.expansions < MAX_EXPANSIONS && n++ < 20) g.expand(); }
+    if (id === 'hamlets') {
+      const used = new Set((g.save.hamlets ?? []).map((h) => h.slot));
+      HAMLET_SLOTS.filter((s) => !used.has(s.id)).forEach((s, i) => g.foundHamlet(s.id, HAMLET_KINDS[(i + (g.save.hamlets?.length ?? 0)) % HAMLET_KINDS.length].id));
+    }
+    if (id === 'max') {
+      for (const b of [...g.save.buildings]) { let n = 0; while (b.level < buildingDef(b.type).maxLevel && n++ < 6) g.upgrade(b.uid); }
+      for (const h of [...(g.save.hamlets ?? [])]) { let n = 0; while (h.level < HAMLET_MAX_LEVEL && n++ < 4) g.upgradeHamlet(h.slot); }
+    }
+    if (id === 'fix') for (const b of g.save.buildings) if (b.condition < 1) g.repair(b.uid);
+    if (id === 'nodes') for (const k of ['tronco', 'veta', 'seta', 'geoda', 'tronco', 'veta'] as const) g.activities.spawnNode(k, Math.random() < 0.3);
   }
 
   openBuilding(uid: string) {
@@ -639,7 +801,7 @@ export class UI {
           return `<div class="hamlet free"><div class="hhead"><b>Parcela libre</b><small>${slot.label}</small></div>
             <div class="kinds">${HAMLET_KINDS.map((k) => { const th = buildingThumb(k.buildings[0], 1, 110); return `<button class="kind ${k.id === pick ? 'sel' : ''}" data-hk="${slot.id}:${k.id}">${th ? `<img src="${th}" alt="">` : icon(k.icon)}<b>${k.name}</b><small>${prodTxt(k.produce, 1)}</small></button>`; }).join('')}</div>
             <p class="note">${hamletKind(pick).desc}${g.salonLevel < need ? ` Requiere Salón del Burgo nivel ${need}.` : ''}</p>
-            <div class="row"><button class="btn wax" data-hfound="${slot.id}" ${g.salonLevel < need ? 'disabled' : ''}>Fundar aquí</button>${costHtml(HAMLET_COST(list.length, 1), r)}</div></div>`;
+            <div class="row"><button class="btn wax" data-hfound="${slot.id}" ${g.salonLevel < need && !g.sandbox ? 'disabled' : ''}>Fundar aquí</button>${costHtml(HAMLET_COST(list.length, 1), r)}</div></div>`;
         }).join('')}</div>`;
     };
     this.openSheet('Expandir el burgo', render, (body) => {
@@ -772,6 +934,7 @@ export class UI {
     text.textContent = '';
     let i = 0;
     clearInterval(this.typeTimer);
+    clearInterval(this.chipTimer);
     this.typeTimer = window.setInterval(() => {
       i += 2;
       text.textContent = d.text.slice(0, i);

@@ -78,7 +78,7 @@ export class MaquetaView {
     // Al seleccionar algo, la cámara se acerca suavemente
     const lookHamlet = (slot: string) => {
       const c = v.hamlets.centers.get(slot);
-      if (!c || this.follow || v.mode === 'wall') return;
+      if (!c || this.follow || v.mode === 'wall' || game.quiet) return;
       this.focus = null;
       this.focusPoint = { p: c.clone(), near: game.save.mode === 'wall' ? 26 : 20 };
       this.focusT = 0;

@@ -12,6 +12,7 @@ import { Vegetation, windUniform } from './Vegetation';
 import { Sky } from './Sky';
 import { Backdrop } from './Backdrop';
 import { Hamlets } from './Hamlets';
+import { Weather } from './Weather';
 import type { HamletState } from '../game/types';
 import { skinDef } from '../data/activities';
 import { hazeUniforms } from '../gfx/haze';
@@ -47,6 +48,8 @@ export class Village {
   readonly portal: WallPortal;
   /** Aldeas vecinas ancladas junto al burgo. */
   readonly hamlets: Hamlets;
+  /** Clima: lluvia, tormenta, nieve, niebla. */
+  readonly weather = new Weather();
   private hamletList: HamletState[];
   private post: ReturnType<typeof signPost>;
   readonly sun = new THREE.DirectionalLight(0xffffff, 2);
@@ -111,7 +114,7 @@ export class Village {
     this.sun.shadow.normalBias = 0.02;
     this.world.add(this.sun, this.sun.target, this.hemi);
     this.world.add(this.terrain.mesh, this.terrain.skirt, this.water.mesh, this.vegetation.group, this.sky.mesh, this.portal.group, this.post.group, this.ambient, this.frontier);
-    this.world.add(this.ledge.group, this.backdrop.group, this.hamlets.group);
+    this.world.add(this.ledge.group, this.backdrop.group, this.hamlets.group, this.weather.group);
     this.rebuildTerraces();
     this.resetOccupancy();
     this.placeSaved(save);
@@ -132,6 +135,7 @@ export class Village {
     this.post.group.visible = !wall;
     this.ledge.group.visible = wall;
     this.hamlets.rebuild(this.hamletList, mode, this.terrain, this.backdrop);
+    this.weather.setWall(wall);
     if (wallCut.on !== wall) {
       wallCut.on = wall;
       cutUniforms.uCut.value = wall ? 1 : 0;
@@ -259,7 +263,7 @@ export class Village {
     group.name = 'building';
     // Zócalo empedrado
     const [w, d] = def.size;
-    if (data.type !== 'huerto' && data.type !== 'farol') {
+    if (data.type !== 'huerto' && data.type !== 'farol' && (!def.deco || data.type === 'fuente')) {
       const pad = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.08, d - 0.1), getMaterials().cobble);
       const uv = pad.geometry.attributes.uv as THREE.BufferAttribute;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w * 0.6, uv.getY(k) * d * 0.6);
@@ -451,6 +455,14 @@ export class Village {
     this.hemi.groundColor.set(this.biome.grass).multiplyScalar(0.5).lerp(new THREE.Color(0x1a1a2a), n);
     this.hemi.intensity = (1.1 - n * 0.35) * (this.iblOn ? 0.45 : 1);
     this.envIntensity = 0.62 * (1 - n * 0.78) * (0.55 + 0.45 * smoothstep(-0.1, 0.35, elev));
+    // Clima: nubes que tapan el sol, relámpagos que lo iluminan todo
+    const wx = this.weather;
+    const flash = wx.update(dt, t);
+    this.sun.intensity *= 1 - wx.cloud * 0.72;
+    this.hemi.intensity = this.hemi.intensity * (1 - wx.cloud * 0.12) + flash * 3.5;
+    this.envIntensity *= 1 - wx.cloud * 0.25;
+    this.sky.uniforms.uCloud.value = wx.cloud;
+    this.sky.uniforms.uFlash.value = flash;
     setNightFactor(n);
     windUniform.value = t;
     // Agua, cielo y partículas
@@ -461,7 +473,8 @@ export class Village {
     if (this.backdrop.group.visible) {
       this.backdrop.update(n);
       hazeUniforms.uHazeColor.value.set(this.biome.skyHorizon).lerp(HAZE_TMP.set(this.biome.fog), 0.35).lerp(HAZE_TMP.set(0x121a30), n);
-      hazeUniforms.uHazeDensity.value = Math.min(this.biome.fogDensity, 0.022) * 0.8 + 0.002;
+      hazeUniforms.uHazeDensity.value = (Math.min(this.biome.fogDensity, 0.022) * 0.8 + 0.002) * (1 + this.weather.fog * 2.5 + this.weather.rain);
+      hazeUniforms.uHazeColor.value.lerp(HAZE_TMP.set(0x8a929a), this.weather.cloud * 0.5 * (1 - n));
     }
     for (const p of [this.ambient, this.smoke, this.glows]) {
       if (!p) continue;
@@ -471,7 +484,7 @@ export class Village {
     }
     // Partes animadas
     for (const pb of this.buildings.values()) {
-      for (const s of pb.res.spinners) s.rotation.z -= dt * 0.9;
+      for (const s of pb.res.spinners) { if (s.userData.sway) { s.rotation.y = Math.sin(t * 1.7 + s.id) * 0.28; s.scale.x = 1 - Math.abs(Math.sin(t * 1.7 + s.id)) * 0.12; } else s.rotation.z -= dt * 0.9; }
       for (const b of pb.res.bobbers) { b.position.y += Math.sin(t * 2) * 0.002; b.rotation.y += dt; }
     }
     // Aparición elástica de edificios nuevos
@@ -487,11 +500,12 @@ export class Village {
 
   /** Niebla del burgo: en la pared la cámara queda lejos (al otro lado del hueco), así que se suaviza; el valle usa su propia neblina. */
   get fogDensity() {
-    return this.biome.fogDensity * (this.mode === 'wall' ? 0.5 : 1);
+    const w = this.weather;
+    return this.biome.fogDensity * (this.mode === 'wall' ? 0.5 : 1) * (1 + w.fog * 2.8 + w.rain * 0.7 + w.snow * 0.6);
   }
 
   get fogColor() {
-    return new THREE.Color(this.biome.fog).lerp(new THREE.Color(0x101a30), this.night);
+    return new THREE.Color(this.biome.fog).lerp(new THREE.Color(0x9aa3ab), this.weather.cloud * 0.45).lerp(new THREE.Color(0x101a30), this.night);
   }
 
   static get WIDTH() {

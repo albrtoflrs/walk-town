@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTextures, TexSet } from './textures';
+import { applyWeather } from './Weather';
 
 export type MatKey =
   | 'stone' | 'plaster' | 'timber' | 'planks' | 'door' | 'cobble'
@@ -55,6 +56,8 @@ export function getMaterials(): Record<MatKey, THREE.Material> {
     vcolor: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
     default: new THREE.MeshStandardMaterial({ color: 0xcccccc }),
   };
+  // Nieve en tejados y charcos en el empedrado según el clima
+  for (const k of ['stone', 'plaster', 'timber', 'planks', 'door', 'cobble', 'roofRed', 'roofSlate', 'roofThatch', 'roofMoss', 'roofArcane', 'metal', 'clothRed', 'clothBlue', 'clothGreen', 'clothYellow', 'clothWhite', 'vcolor'] as MatKey[]) applyWeather(mats[k]);
   return mats;
 }
 

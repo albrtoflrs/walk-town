@@ -26,6 +26,7 @@ const NODE_INFO: Record<NodeKind, { res: keyof Resources; stat: keyof PlayStats;
   veta: { res: 'piedra', stat: 'stone', yield: [4, 7], rich: [25, 35], color: 0xb8b0a4, name: 'piedra' },
   seta: { res: 'comida', stat: 'shrooms', yield: [4, 6], rich: [20, 28], color: 0xd04a3a, name: 'setas' },
   geoda: { res: 'cristal', stat: 'crystals', yield: [1, 2], rich: [5, 8], color: 0x9fd8ff, name: 'cristal' },
+  cofre: { res: 'oro', stat: 'gifts', yield: [10, 18], rich: [30, 45], color: 0xffd760, name: 'oro' },
 };
 const MAX_NODES = 4;
 const rint = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
@@ -62,6 +63,14 @@ function makeNode(kind: NodeKind, rich: boolean): THREE.Group {
       b.add('vcolor', CYL6, x, h / 2, z, 0, 0, 0, 0.07, h, 0.07, 0, 0xf0e6d0);
       b.add('vcolor', new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, h, z, 0, 0, 0, 0.32, 0.2, 0.32, 0, i === 1 ? 0xb8862a : 0xc8402a);
     }
+  } else if (kind === 'cofre') {
+    // Cofre de madera con herrajes y monedas asomando
+    b.box('planks', 0.62, 0.34, 0.42, 0, 0.17, 0);
+    b.add('planks', new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, false, 0, Math.PI), 0, 0.34, 0, 0, 0, Math.PI / 2, 0.21, 0.62, 0.21);
+    for (const x of [-0.24, 0.24]) b.box('metal', 0.05, 0.36, 0.44, x, 0.18, 0);
+    for (const x of [-0.24, 0.24]) b.add('metal', new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, false, 0, Math.PI), x, 0.34, 0, 0, 0, Math.PI / 2, 0.225, 0.055, 0.225);
+    b.box('gold', 0.09, 0.11, 0.03, 0, 0.3, 0.22);
+    for (let i = 0; i < 6; i++) b.add('gold', CYL6, Math.cos(i * 2.1) * 0.35, 0.02, 0.3 + Math.sin(i * 2.1) * 0.08, 0.2, 0, 0.1, 0.07, 0.02, 0.07);
   } else {
     b.add('stone', jitter(new THREE.DodecahedronGeometry(0.3, 0), 0.05, rint(1, 99)), 0, 0.15, 0, r(), r(), r(), 1.2, 0.8, 1, 1.5);
     for (let i = 0; i < 4; i++) b.add('crystal', CONE8, Math.cos(i * 1.6) * 0.15, 0.35, Math.sin(i * 1.6) * 0.15, Math.cos(i) * 0.4, 0, Math.sin(i) * 0.4, 0.12, 0.45, 0.12, 0);
@@ -134,7 +143,7 @@ export class Activities implements MgHost {
   }
 
   owns(id: string) {
-    return this.save.unlocks.includes(id);
+    return this.game.sandbox || this.save.unlocks.includes(id);
   }
 
   /** Compra con estrellas (o comprueba que ya se tiene). */
@@ -487,7 +496,7 @@ export class Activities implements MgHost {
     // Recursos nuevos, peticiones y alguna bandada de cuervos
     this.nodeTimer -= dt;
     if (this.nodeTimer <= 0) {
-      this.nodeTimer = 35 + Math.random() * 20;
+      this.nodeTimer = (35 + Math.random() * 20) * (this.game.village.weather.kind === 'niebla' ? 0.45 : 1);
       if ([...this.nodes.values()].filter((n) => !n.s.rich).length < MAX_NODES) this.spawnNode();
     }
     this.reqTimer -= dt;

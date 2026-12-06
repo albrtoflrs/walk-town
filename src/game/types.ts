@@ -66,7 +66,7 @@ export interface RequestState {
 /** Recurso que se recoge a mano (tocándolo varias veces). Los «ricos» salen de las expediciones. */
 export interface NodeState {
   id: string;
-  kind: 'tronco' | 'veta' | 'seta' | 'geoda';
+  kind: 'tronco' | 'veta' | 'seta' | 'geoda' | 'cofre';
   x: number;
   z: number;
   taps: number;
@@ -105,6 +105,10 @@ export interface SaveData {
   best?: Record<string, number>;
   /** Aldeas vecinas ancladas junto al burgo. */
   hamlets?: HamletState[];
+  /** Clima actual. */
+  weather?: string;
+  /** Partida del modo libre: todo gratis y desbloqueado (se guarda aparte). */
+  sandbox?: boolean;
 }
 
 export interface HamletState {

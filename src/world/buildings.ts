@@ -412,6 +412,156 @@ export const builders: Record<string, BuildFn> = {
     return finish(b, { smoke: [new THREE.Vector3(chx, 3.45, chz)], glows });
   },
 
+  // ------------------------------------------------------------ decoración
+  fuente() {
+    const b = new MeshBuilder();
+    b.add('stone', new THREE.CylinderGeometry(0.85, 0.9, 0.32, 24, 1, true), 0, 0.16, 0, 0, 0, 0, 1, 1, 1, 3);
+    b.add('stone', new THREE.CylinderGeometry(0.74, 0.74, 0.32, 24, 1, true), 0, 0.16, 0, 0, 0, 0, 1, 1, 1, 3);
+    b.add('stone', new THREE.TorusGeometry(0.8, 0.07, 8, 28), 0, 0.32, 0, Math.PI / 2, 0, 0, 1, 1, 1, 3);
+    b.add('stone', CYL, 0, 0.55, 0, 0, 0, 0, 0.18, 0.8, 0.18, 2);
+    b.add('stone', new THREE.CylinderGeometry(0.38, 0.14, 0.14, 16), 0, 0.92, 0, 0, 0, 0, 1, 1, 1, 2);
+    b.add('stone', new THREE.TorusGeometry(0.36, 0.035, 6, 20), 0, 0.99, 0, Math.PI / 2, 0, 0, 1, 1, 1, 2);
+    b.add('stone', ICO, 0, 1.08, 0, 0, 0, 0, 0.09, 0.12, 0.09, 0);
+    b.add('gold', ICO, 0, 1.2, 0, 0, 0, 0, 0.05, 0.05, 0.05, 0);
+    for (let i = 0; i < 6; i++) b.add('vcolor', ICO, Math.cos(i) * 0.95, 0.08, Math.sin(i) * 0.95, 0, i, 0, 0.12, 0.09, 0.12, 0, i % 2 ? 0x3f7a32 : 0xd65a8a);
+    const r = finish(b);
+    // Agua: lámina brillante y chorro animado
+    const water = new THREE.MeshStandardMaterial({ color: 0x4f8fb0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.85 });
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.74, 24), water);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.27;
+    const bowl = new THREE.Mesh(new THREE.CircleGeometry(0.33, 16), water);
+    bowl.rotation.x = -Math.PI / 2;
+    bowl.position.y = 0.97;
+    const jet = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 8, 1, true), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false }));
+    jet.position.y = 1.36;
+    jet.rotation.x = Math.PI;
+    r.object.add(pool, bowl, jet);
+    r.bobbers.push(jet);
+    return r;
+  },
+
+  estatua() {
+    const b = new MeshBuilder();
+    b.box('stone', 0.7, 0.3, 0.7, 0, 0.15, 0, 0, 2);
+    b.box('stone', 0.56, 0.12, 0.56, 0, 0.36, 0, 0, 2);
+    b.box('gold', 0.3, 0.07, 0.01, 0, 0.18, 0.351, 0, 0);
+    // Duende de piedra con capa y bastón, mirando lejos
+    b.add('stone', new THREE.CylinderGeometry(0.1, 0.17, 0.42, 10), 0, 0.63, 0, 0, 0, 0, 1, 1, 1, 1);
+    b.add('stone', new THREE.ConeGeometry(0.24, 0.5, 10, 1, true), 0, 0.66, -0.03, -0.1, 0, 0, 1, 1, 1, 1);
+    b.add('stone', new THREE.SphereGeometry(0.13, 14, 10), 0, 0.95, 0.01, 0, 0, 0, 1, 1.05, 1, 1);
+    for (const s of [-1, 1]) b.add('stone', CONE8, s * 0.16, 0.98, -0.01, 0, 0, -s * 1.25, 0.05, 0.2, 0.03, 0);
+    b.add('stone', CONE8, 0, 0.99, 0.13, Math.PI / 2, 0, 0, 0.035, 0.08, 0.035, 0);
+    b.add('stone', new THREE.ConeGeometry(0.15, 0.3, 10), 0, 1.16, -0.02, -0.25, 0, 0, 1, 1, 1, 1);
+    b.add('stone', CYL6, 0.18, 0.75, 0.08, 0.15, 0, -0.1, 0.025, 0.85, 0.025, 0);
+    b.add('stone', CYL6, 0.1, 0.78, 0.07, 0, 0, 0.9, 0.04, 0.2, 0.04, 0);
+    b.add('stone', CYL6, -0.12, 0.82, 0.05, -0.3, 0, -2.2, 0.04, 0.24, 0.04, 0);
+    b.add('crystal', ICO, 0.19, 1.2, 0.1, 0, 0, 0, 0.05, 0.07, 0.05, 0);
+    return finish(b);
+  },
+
+  banco() {
+    const b = new MeshBuilder();
+    for (let i = 0; i < 3; i++) b.box('planks', 0.78, 0.035, 0.08, 0, 0.3, -0.1 + i * 0.09, 0, 0.6);
+    for (let i = 0; i < 2; i++) b.box('planks', 0.78, 0.07, 0.03, 0, 0.45 + i * 0.12, -0.17, 0, 0.6, -0.12);
+    for (const s of [-1, 1]) {
+      b.box('metal', 0.04, 0.3, 0.04, s * 0.34, 0.15, 0.07);
+      b.box('metal', 0.04, 0.58, 0.04, s * 0.34, 0.29, -0.15, 0, 1, -0.12);
+      b.box('metal', 0.04, 0.03, 0.28, s * 0.34, 0.4, -0.02);
+    }
+    b.add('vcolor', ICO, 0.46, 0.12, 0.18, 0, 0, 0, 0.14, 0.12, 0.14, 0, 0x4f7a32);
+    b.add('vcolor', ICO, 0.47, 0.2, 0.2, 0, 0, 0, 0.05, 0.05, 0.05, 0, 0xf0d040);
+    return finish(b);
+  },
+
+  parterre(_l, rng) {
+    const b = new MeshBuilder();
+    b.box('stone', 0.86, 0.12, 0.86, 0, 0.06, 0, 0, 2);
+    b.add('vcolor', BOX, 0, 0.13, 0, 0, 0, 0, 0.74, 0.04, 0.74, 0, 0x4a3424);
+    const cols = [0xd8486a, 0xf0a030, 0xb070e0, 0xf4e8f0, 0xe85030, 0xf0d040, 0x6a8ae8];
+    for (let i = 0; i < 20; i++) {
+      const x = (rng.next() - 0.5) * 0.62, z = (rng.next() - 0.5) * 0.62, h = 0.1 + rng.next() * 0.16;
+      b.add('vcolor', CYL6, x, 0.15 + h / 2, z, 0, 0, 0, 0.012, h, 0.012, 0, 0x3f6a2a);
+      b.add('vcolor', ICO, x, 0.16 + h, z, 0, rng.next() * 6, 0, 0.05, 0.035, 0.05, 0, cols[i % cols.length]);
+      if (i % 3 === 0) b.add('vcolor', ICO, x * 0.8, 0.19, z * 0.8, 0, 0, 0, 0.09, 0.06, 0.09, 0, 0x4f7a32);
+    }
+    return finish(b);
+  },
+
+  estandarte(_l, rng) {
+    const b = new MeshBuilder();
+    b.box('stone', 0.3, 0.12, 0.3, 0, 0.06, 0);
+    b.add('timber', CYL6, 0, 1.0, 0, 0, 0, 0, 0.045, 1.9, 0.045);
+    b.add('timber', CYL6, 0.29, 1.82, 0, 0, 0, Math.PI / 2, 0.025, 0.62, 0.025);
+    b.add('gold', ICO, 0, 1.98, 0, 0, 0, 0, 0.06, 0.08, 0.06, 0);
+    const cloth = (['clothRed', 'clothBlue', 'clothGreen', 'clothYellow'] as MatKey[])[rng.int(0, 3)];
+    const r = finish(b);
+    // Tela que ondea (se anima como «bobber»)
+    const geo = new THREE.PlaneGeometry(0.56, 0.95, 6, 8);
+    const p = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      p.setZ(i, Math.sin(p.getX(i) * 7 + y * 3) * 0.035);
+      if (y < -0.4) p.setY(i, y - Math.abs(Math.sin(p.getX(i) * 11)) * 0.12 + 0.06);
+    }
+    geo.computeVertexNormals();
+    const flag = new THREE.Mesh(geo, getMaterials()[cloth]);
+    flag.position.set(0, 1.33, 0.02);
+    flag.castShadow = true;
+    const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.12, 16), getMaterials().gold);
+    emblem.position.set(0.28, 0.06, 0.045);
+    flag.add(emblem);
+    flag.userData.sway = true;
+    // pivote en el mástil
+    flag.geometry.translate(0.28, 0, 0);
+    flag.position.x = 0;
+    r.object.add(flag);
+    r.spinners.push(flag);
+    return r;
+  },
+
+  hoguera() {
+    const b = new MeshBuilder();
+    for (let i = 0; i < 9; i++) b.add('stone', DODECA, Math.cos(i * 0.7) * 0.32, 0.05, Math.sin(i * 0.7) * 0.32, i, i, 0, 0.1, 0.08, 0.1, 1);
+    for (let i = 0; i < 5; i++) b.add('timber', CYL6, Math.cos(i * 1.26) * 0.08, 0.15, Math.sin(i * 1.26) * 0.08, 0.7 * Math.sin(i * 1.26), 0, -0.7 * Math.cos(i * 1.26), 0.035, 0.4, 0.035);
+    b.add('forge', ICO, 0, 0.12, 0, 0, 0, 0, 0.13, 0.08, 0.13, 0);
+    b.add('glow', CONE8, 0, 0.3, 0, 0, 0, 0, 0.14, 0.32, 0.14, 0);
+    b.add('glow', CONE8, 0.06, 0.25, 0.04, 0.2, 0, 0.3, 0.07, 0.2, 0.07, 0);
+    for (const s of [-1, 1]) b.add('timber', CYL6, s * 0.42, 0.12, 0.1, 0, 0.3 * s, Math.PI / 2, 0.06, 0.4, 0.06);
+    return finish(b, { smoke: [new THREE.Vector3(0, 0.5, 0)], glows: [new THREE.Vector3(0, 0.35, 0)] });
+  },
+
+  arco(_l, rng) {
+    const b = new MeshBuilder();
+    for (const s of [-1, 1]) b.box('timber', 0.07, 1.1, 0.07, s * 0.36, 0.55, 0);
+    b.add('timber', new THREE.TorusGeometry(0.36, 0.035, 6, 16, Math.PI), 0, 1.1, 0, 0, 0, 0, 1, 1, 1, 0);
+    const cols = [0xd8486a, 0xf4e8f0, 0xf0a030, 0xb070e0];
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25;
+      let x: number, y: number;
+      if (t < 0.3) { x = -0.36; y = 0.2 + (t / 0.3) * 0.9; } else if (t > 0.7) { x = 0.36; y = 0.2 + ((1 - t) / 0.3) * 0.9; } else { const a = Math.PI * (1 - (t - 0.3) / 0.4); x = Math.cos(a) * 0.36; y = 1.1 + Math.sin(a) * 0.36; }
+      b.add('vcolor', ICO, x + (rng.next() - 0.5) * 0.05, y, (rng.next() - 0.5) * 0.08, 0, i, 0, 0.09, 0.08, 0.09, 0, 0x3f7a32);
+      if (i % 2) b.add('vcolor', ICO, x + (rng.next() - 0.5) * 0.1, y + 0.03, 0.05, 0, 0, 0, 0.045, 0.045, 0.045, 0, cols[i % cols.length]);
+    }
+    return finish(b);
+  },
+
+  espantapajaros() {
+    const b = new MeshBuilder();
+    b.add('timber', CYL6, 0, 0.6, 0, 0, 0, 0, 0.035, 1.2, 0.035);
+    b.add('timber', CYL6, 0, 0.88, 0, 0, 0, Math.PI / 2, 0.03, 0.8, 0.03);
+    b.add('clothBlue', BOX, 0, 0.78, 0, 0, 0, 0, 0.34, 0.36, 0.16, 0.5);
+    for (const s of [-1, 1]) b.add('clothBlue', BOX, s * 0.27, 0.88, 0, 0, 0, s * 0.1, 0.22, 0.1, 0.1, 0.5);
+    for (const s of [-1, 1]) b.add('roofThatch', CONE8, s * 0.41, 0.86, 0, 0, 0, s * Math.PI / 2, 0.06, 0.12, 0.06, 0);
+    b.add('roofThatch', CONE8, 0, 0.55, 0, Math.PI, 0, 0, 0.14, 0.12, 0.1, 0);
+    b.add('vcolor', new THREE.SphereGeometry(0.5, 12, 10), 0, 1.1, 0, 0, 0, 0, 0.2, 0.2, 0.18, 0, 0xc8b08a);
+    for (const s of [-1, 1]) b.add('vcolor', BOX, s * 0.05, 1.13, 0.09, 0, 0, s * 0.8, 0.04, 0.01, 0.01, 0, 0x2a2018);
+    b.add('vcolor', BOX, 0, 1.06, 0.09, 0, 0, 0, 0.08, 0.008, 0.01, 0, 0x2a2018);
+    b.add('roofThatch', new THREE.CylinderGeometry(0.22, 0.24, 0.03, 12), 0, 1.2, 0, 0.1, 0, 0, 1, 1, 1, 0);
+    b.add('roofThatch', new THREE.ConeGeometry(0.11, 0.22, 10), 0, 1.31, 0, 0.1, 0, 0, 1, 1, 1, 0);
+    return finish(b);
+  },
+
   puente() {
     const b = new MeshBuilder();
     const n = 9;

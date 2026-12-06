@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyWeather } from './Weather';
 import { Biome, TreeKind } from '../data/biomes';
 import { MeshBuilder, CYL, CYL6, CONE, ICO, SPHERE, jitter } from '../util/geom';
 import { Rng } from '../util/random';
@@ -145,7 +146,7 @@ export class Vegetation {
   private glowMat: THREE.MeshStandardMaterial;
 
   constructor(private biome: Biome) {
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    this.material = applyWeather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
     windify(this.material, 0.035, 1.2);
     this.glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, emissive: 0x6a4aff, emissiveIntensity: 0.6, transparent: true, opacity: 0.92 });
   }
@@ -245,7 +246,7 @@ export class Vegetation {
       rocks.push(m.clone());
     }
     const rt = getTextures().rock;
-    const rockMesh = new THREE.InstancedMesh(rockG, new THREE.MeshStandardMaterial({ color: new THREE.Color(b.rock).multiplyScalar(1.5), map: rt.map, normalMap: rt.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.92, aoMap: rt.arm ?? null }), rocks.length);
+    const rockMesh = new THREE.InstancedMesh(rockG, applyWeather(new THREE.MeshStandardMaterial({ color: new THREE.Color(b.rock).multiplyScalar(1.5), map: rt.map, normalMap: rt.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.92, aoMap: rt.arm ?? null })), rocks.length);
     rocks.forEach((mm, i) => rockMesh.setMatrixAt(i, mm));
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     this.group.add(rockMesh);

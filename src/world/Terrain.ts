@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Biome } from '../data/biomes';
 import { fbm, smoothstep, clamp, lerp } from '../util/random';
+import { applyWeather } from './Weather';
 import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, FRONT_Z, STAIRS, RAMP, tierOfRow, tierHeight, LEDGE_GLSL, WALL_Z } from './layout';
 import { getTextures } from './textures';
 
@@ -122,7 +123,7 @@ export function terrainMaterial(): THREE.MeshStandardMaterial {
         roughnessFactor = mix(roughnessFactor, 0.25, wet * 0.8);`);
   };
   mat.customProgramCacheKey = () => 'terrain-splat';
-  return mat;
+  return applyWeather(mat);
 }
 
 export class Terrain {

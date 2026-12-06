@@ -7,6 +7,8 @@ import { Goblin, GoblinCtx } from '../goblins/Goblin';
 import { Nav } from '../goblins/Nav';
 import { Physics, PropKind } from '../physics/Physics';
 import { BUILDINGS, buildingDef, costFor, EXPANSION_COST, EXPANSION_SALON } from '../data/buildings';
+import { Events } from './Events';
+import type { Style } from '../data/styles';
 import { HAMLET_COST, HAMLET_SALON, HAMLET_MAX_LEVEL, hamletKind, hamletName, hamletSlot } from '../data/hamlets';
 import { QUESTS, questById } from '../data/quests';
 import { STYLES } from '../data/styles';
@@ -56,6 +58,7 @@ export class Game {
   netAt = performance.now() + 5000;
   private collecting = new Set<string>();
   private warnedOffline = false;
+  readonly events: Events;
   readonly rng = new Rng((Math.random() * 1e9) | 0);
   cameraLocal = new THREE.Vector3(0, 6, 20);
 
@@ -80,6 +83,8 @@ export class Game {
       returnFromTrip: (g) => this.returnFromTrip(g),
     };
     this.activities = new Activities(this);
+    this.events = new Events(this);
+    if (this.sandbox) this.fillSandbox();
     this.applyOfflineProgress();
     this.assignRoles();
     this.refreshQuestMarkers();
@@ -105,15 +110,45 @@ export class Game {
 
   // ------------------------------------------------------------ recursos
   canAfford(cost: Partial<Resources>) {
+    if (this.sandbox) return true;
     return Object.entries(cost).every(([k, v]) => this.save.resources[k as ResKey] >= (v ?? 0));
   }
   pay(cost: Partial<Resources>) {
+    if (this.sandbox) return;
     for (const [k, v] of Object.entries(cost)) this.save.resources[k as ResKey] -= v ?? 0;
     this.emit('resources');
   }
   give(r: Partial<Resources>) {
     for (const [k, v] of Object.entries(r)) this.save.resources[k as ResKey] += v ?? 0;
     this.emit('resources');
+  }
+
+  /** Modo libre: recursos infinitos y todo desbloqueado. */
+  /** Acciones en lote (modo libre): sin mover la cámara. */
+  quiet = false;
+
+  get sandbox() {
+    return !!this.save.sandbox;
+  }
+
+  fillSandbox() {
+    for (const k of RES_KEYS) this.save.resources[k] = 99999;
+    this.save.stars = 9999;
+  }
+
+  /** Un duende de paso se queda a vivir. */
+  adopt(style: Style, x: number, z: number) {
+    const d = goblinFromStyle(style);
+    this.save.goblins.push(d);
+    const g = this.spawnGoblin(d, x, z);
+    g.say('heart', 3);
+    g.react('happy');
+    this.assignRoles();
+    this.activities.fx.burst(g.pos.clone().setY(g.pos.y + 0.6), 0xffd0e0, 18, 2.5);
+    this.toast(`¡${d.name} se queda a vivir en el burgo!`, 'good');
+    this.emit('goblins');
+    this.persist();
+    return g;
   }
 
   get salonLevel() {
@@ -142,6 +177,12 @@ export class Game {
       for (const [k, v] of Object.entries(def.produce)) out[k as ResKey] += (v as number) * LEVEL_MULT[b.level] * worker * cond * mood * tools;
     }
     for (const h of this.save.hamlets ?? []) for (const [k, v] of Object.entries(hamletKind(h.kind).produce)) out[k as ResKey] += (v as number) * LEVEL_MULT[h.level] * mood;
+    // El clima también cuenta
+    const wx = this.village.weather.kind;
+    if (wx === 'lluvia' || wx === 'tormenta') {
+      for (const b of this.save.buildings) if (b.type === 'huerto' || b.type === 'molino') for (const [k, v] of Object.entries(buildingDef(b.type).produce ?? {})) out[k as ResKey] += (v as number) * LEVEL_MULT[b.level] * 0.4 * mood;
+    }
+    if (wx === 'nieve') { out.comida *= 0.85; out.cristal *= 1.3; }
     return out;
   }
 
@@ -221,7 +262,7 @@ export class Game {
   /** Intenta construir el tipo seleccionado en la celda (i,j). */
   build(type: string, i: number, j: number): boolean {
     const def = buildingDef(type);
-    if (def.requires && this.salonLevel < def.requires) { this.toast(`Necesitas el Salón del Burgo a nivel ${def.requires}.`, 'warn'); return false; }
+    if (def.requires && this.salonLevel < def.requires && !this.sandbox) { this.toast(`Necesitas el Salón del Burgo a nivel ${def.requires}.`, 'warn'); return false; }
     if (type === 'salon') { this.toast('Solo puede haber un Salón del Burgo.', 'warn'); return false; }
     if (!this.village.canPlace(type, i, j)) { this.toast('No cabe ahí. Busca un sitio libre dentro de la cuerda.', 'warn'); return false; }
     const cost = costFor(def, 1);
@@ -300,7 +341,7 @@ export class Game {
     const list = (this.save.hamlets ??= []);
     if (list.some((h) => h.slot === slot)) return;
     const need = HAMLET_SALON(list.length);
-    if (this.salonLevel < need) return this.toast(`Mejora el Salón del Burgo a nivel ${need} para anclar otra aldea.`, 'warn');
+    if (this.salonLevel < need && !this.sandbox) return this.toast(`Mejora el Salón del Burgo a nivel ${need} para anclar otra aldea.`, 'warn');
     const cost = HAMLET_COST(list.length, 1);
     if (!this.canAfford(cost)) return this.toast('Faltan recursos para fundar la aldea.', 'warn');
     this.pay(cost);
@@ -335,7 +376,7 @@ export class Game {
   expand() {
     if (this.save.expansions >= MAX_EXPANSIONS) return this.toast('El burgo ya llegó al fondo de la pared.', 'info');
     const need = EXPANSION_SALON(this.save.expansions);
-    if (this.salonLevel < need) return this.toast(`Mejora el Salón del Burgo a nivel ${need} para expandir.`, 'warn');
+    if (this.salonLevel < need && !this.sandbox) return this.toast(`Mejora el Salón del Burgo a nivel ${need} para expandir.`, 'warn');
     const cost = this.expansionCost();
     if (!this.canAfford(cost)) return this.toast('Faltan recursos para excavar más profundo.', 'warn');
     this.pay(cost);
@@ -739,6 +780,7 @@ export class Game {
       }
     }
     if (this.activities.tap(raycaster)) return;
+    if (this.events.tapVisitor(raycaster)) return;
     const props = raycaster.intersectObjects(this.physics.meshes, false)[0];
     if (props) {
       const dir = raycaster.ray.direction.clone();
@@ -749,6 +791,7 @@ export class Game {
     }
     const b = this.village.pickBuilding(raycaster);
     if (b) return this.select({ kind: 'building', id: b });
+    if (this.events.tapGround(raycaster)) return;
     this.select(null);
   }
 
@@ -783,6 +826,7 @@ export class Game {
     if (performance.now() > this.netAt) { this.netAt = performance.now() + 30000; void this.netTick(); }
     this.physics.step(dt);
     this.activities.update(dt);
+    this.events.update(dt);
     // Anillo de selección
     const sel = this.selection;
     if (sel?.kind === 'goblin') {
@@ -806,12 +850,13 @@ export class Game {
   }
 
   private economyTick() {
+    if (this.sandbox) this.fillSandbox();
     const p = this.productionPerMin();
     for (const k of RES_KEYS) this.save.resources[k] += p[k] / 60;
     // Desgaste de edificios
     for (const b of this.save.buildings) {
       const before = b.condition;
-      b.condition = Math.max(0, b.condition - (b.type === 'farol' ? 1 / 3600 : 1 / 1500));
+      b.condition = Math.max(0, b.condition - (b.type === 'farol' || buildingDef(b.type).deco ? 1 / 3600 : 1 / 1500));
       if (before >= 0.4 && b.condition < 0.4) {
         this.toast(`${buildingDef(b.type).name} necesita reparación.`, 'warn');
         this.emit('buildings');
@@ -822,7 +867,7 @@ export class Game {
     const broken = this.save.buildings.filter((b) => b.condition < 0.3).length * 0.05;
     for (const d of this.save.goblins) {
       const target = Math.max(0, Math.min(1, 0.45 + happy + (d.homeId ? 0.1 : -0.25) + (d.hunger > 0.3 ? 0.08 : -0.25) + d.friendship * 0.1 - broken));
-      d.mood += (target - d.mood) * 0.02;
+      d.mood += (target + (this.village.weather.kind === 'sol' ? 0.08 : 0) - d.mood) * 0.02;
     }
     // Llegada de nuevos vecinos
     this.arrivalTimer -= 1;
@@ -856,6 +901,7 @@ export class Game {
     if (this.discarded) return;
     this.save.time = this.village.time;
     writeSave(this.save);
+    if (this.sandbox) return; // el modo libre no sube a la nube
     if (now) cloud.flushNow(this.save);
     else cloud.queueSave(this.save);
   }
