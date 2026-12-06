@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Biome } from '../data/biomes';
 import { fbm, smoothstep, clamp, lerp } from '../util/random';
-import { TERRAIN_W, TERRAIN_D, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, FRONT_Z } from './layout';
+import { TERRAIN_W, TERRAIN_D, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, FRONT_Z, STAIRS, RAMP, tierOfRow, tierHeight, LEDGE_GLSL, WALL_Z } from './layout';
 import { getTextures } from './textures';
 
 const SEG_X = 96;
@@ -40,6 +40,34 @@ export function waterMask(b: Biome, x: number, z: number): number {
   }
 }
 
+/** Uniformes compartidos del recorte de pared (terreno, corte de tierra, agua). */
+export const cutUniforms = { uCut: { value: 0 } };
+
+/** Descarta los fragmentos delante de la pared que no son parte de la repisa (sólo modo pared). */
+export function applyWallCut(mat: THREE.Material, key = 'cut') {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    prev?.call(mat, shader, r);
+    shader.uniforms.uCut = cutUniforms.uCut;
+    shader.vertexShader = 'varying vec3 vCutPos;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vCutPos = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vCutPos = transformed; // la malla no tiene transformación propia: = coordenadas de aldea
+      #endif`,
+    );
+    shader.fragmentShader = 'uniform float uCut;\nvarying vec3 vCutPos;\n' + LEDGE_GLSL + '\n' + shader.fragmentShader.replace(
+      'void main() {',
+      `void main() {
+        if (uCut > 0.5 && vCutPos.z > ${(WALL_Z - 0.06).toFixed(3)} && vCutPos.z > ledgeFront(vCutPos.x)) discard; // también la franja pegada al muro (evita parpadeo con la pared)`,
+    );
+  };
+  const prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + key;
+}
+
 export class Terrain {
   readonly mesh: THREE.Mesh;
   readonly skirt: THREE.Mesh;
@@ -56,6 +84,7 @@ export class Terrain {
     nmap.repeat.set(7, 7);
     nmap.needsUpdate = true;
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: nmap, roughness: 0.95 });
+    applyWallCut(this.material);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.receiveShadow = true;
     this.mesh.name = 'terrain';
@@ -63,7 +92,34 @@ export class Terrain {
     soil.needsUpdate = true;
     this.skirt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: soil, normalMap: t.soil.normalMap, vertexColors: true, roughness: 1 }));
     this.skirt.receiveShadow = true;
+    applyWallCut(this.skirt.material as THREE.Material);
     this.rebuild(rows);
+  }
+
+  /** Altura de la terraza (escalonada) en (x, z), con rampas en las escaleras. */
+  private tierBase(x: number, z: number): number {
+    const rows = this.rows;
+    const jr = clamp(Math.floor(GRID_Z_FRONT - z), 0, rows - 1);
+    let h = tierHeight(tierOfRow(jr));
+    for (const st of STAIRS) {
+      if (st.j >= rows) continue;
+      const xs = GRID_X0 + st.i;
+      if (x <= xs + 0.01 || x >= xs + 0.99) continue;
+      const dz = z - (GRID_Z_FRONT - st.j);
+      if (Math.abs(dz) < RAMP) {
+        const lo = tierHeight(tierOfRow(st.j - 1)), hi = tierHeight(tierOfRow(st.j));
+        h = lerp(hi, lo, (dz + RAMP) / (2 * RAMP));
+      }
+    }
+    return h;
+  }
+
+  /** Versión suave de las terrazas para las colinas de alrededor. */
+  private tierSmooth(z: number): number {
+    const jc = clamp(GRID_Z_FRONT - z - 0.5, 0, this.rows - 1);
+    const j0 = Math.floor(jc);
+    const j1 = Math.min(j0 + 1, this.rows - 1);
+    return lerp(tierHeight(tierOfRow(j0)), tierHeight(tierOfRow(j1)), jc - j0);
   }
 
   /** Altura "ideal" antes de muestrear (usada para generar la malla). */
@@ -79,7 +135,8 @@ export class Terrain {
     const inside = (n - 0.5) * 0.12;
     let hill = b.hill * smoothstep(0.2, 5.5, d) * (0.45 + n * 1.1) + detail * 0.25 * smoothstep(0, 2, d);
     if (b.waterKind === 'sea') hill *= smoothstep(-10.5, -6, x) * 0.6 + 0.4; // los acantilados bajan al mar
-    let h = lerp(inside, hill, smoothstep(0, 1.2, d));
+    const base = lerp(this.tierBase(x, z), this.tierSmooth(z), smoothstep(0.3, 2.5, d));
+    let h = base + lerp(inside, hill, smoothstep(0, 1.2, d));
     const w = waterMask(b, x, z) * smoothstep(0.4, 1.6, d);
     if (w > 0) h = lerp(h, WATER_LEVEL - 0.9 - detail * 0.3, w);
     return h;

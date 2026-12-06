@@ -75,6 +75,34 @@ export interface Textures {
   soil: TexSet;
   ground: TexSet;
   bark: TexSet;
+  /** Yeso de la pared de tu habitación (modo maqueta). */
+  wall: TexSet;
+  /** Ladrillo viejo que asoma donde se rompió la pared. */
+  brick: TexSet;
+}
+
+// ------------------------------------------------- texturas fotográficas (CC0)
+/** Texturas de Poly Haven (CC0) reducidas a 512 px; ver public/textures/LICENSE.md. */
+const PHOTO_KEYS = ['stone', 'plaster', 'roof', 'planks', 'timber', 'cobble', 'thatch', 'soil', 'wall', 'brick'] as const;
+const photos: Partial<Record<keyof Textures, TexSet>> = {};
+
+/** Descarga las texturas fotográficas. Si alguna falla se usa la procedural. Llamar antes de getTextures(). */
+export async function loadPhotoTextures(maxAniso = 8): Promise<void> {
+  const loader = new THREE.TextureLoader();
+  const base = `${import.meta.env.BASE_URL}textures/`;
+  await Promise.all(PHOTO_KEYS.map(async (k) => {
+    try {
+      const [map, normalMap] = await Promise.all([loader.loadAsync(`${base}${k}.jpg`), loader.loadAsync(`${base}${k}_n.jpg`)]);
+      map.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [map, normalMap]) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = maxAniso;
+      }
+      photos[k] = { map, normalMap };
+    } catch (e) {
+      console.warn('Textura no disponible, se usa la procedural:', k, e);
+    }
+  }));
 }
 
 function stoneWall(size: number): TexSet {
@@ -229,16 +257,18 @@ let cache: Textures | null = null;
 export function getTextures(): Textures {
   if (cache) return cache;
   cache = {
-    stone: stoneWall(256),
-    plaster: plaster(128),
-    roof: roofTiles(256),
-    planks: planks(256),
-    timber: timber(128),
-    cobble: cobble(256),
-    thatch: thatch(128),
-    soil: soil(256),
+    stone: photos.stone ?? stoneWall(256),
+    plaster: photos.plaster ?? plaster(128),
+    roof: photos.roof ?? roofTiles(256),
+    planks: photos.planks ?? planks(256),
+    timber: photos.timber ?? timber(128),
+    cobble: photos.cobble ?? cobble(256),
+    thatch: photos.thatch ?? thatch(128),
+    soil: photos.soil ?? soil(256),
     ground: ground(256),
     bark: bark(128),
+    wall: photos.wall ?? plaster(128),
+    brick: photos.brick ?? stoneWall(256),
   };
   return cache;
 }

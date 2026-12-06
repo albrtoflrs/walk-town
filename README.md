@@ -2,20 +2,26 @@
 
 **Un burgo medieval de duendecillos que vive dentro de tu pared… o sobre tu piso.**
 
-Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cámara del teléfono a una pared, tocas, y se abre un hueco con un pueblo entero dentro: casas de entramado, un molino, humo en las chimeneas, agua que se mueve y duendecillos que trabajan, comen, charlan y duermen. El burgo se queda anclado donde lo pusiste; al acercarte lo ves más grande y al caminar a su alrededor cambia la perspectiva, como si de verdad hubiera algo detrás del yeso.
+![Burgo saliendo de un hueco en la pared](docs/img/pared.jpg)
+
+| De noche | Terrazas al excavar | Sobre el piso |
+| --- | --- | --- |
+| ![](docs/img/pared-noche.jpg) | ![](docs/img/terrazas.jpg) | ![](docs/img/piso-costa.jpg) |
+
+Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cámara del teléfono a una pared, tocas, y el yeso se rompe: del hueco sale una repisa de tierra y raíces con un pueblo entero que sube en terrazas hacia el interior del muro: casas de entramado, un molino, humo en las chimeneas, agua que se mueve y duendecillos que trabajan, comen, charlan y duermen. El burgo se queda anclado donde lo pusiste; al acercarte lo ves más grande y al caminar a su alrededor cambia la perspectiva, como si de verdad hubiera algo detrás del yeso.
 
 > Estado: **Fase 1 – prototipo jugable.** Ver la [hoja de ruta](docs/GDD.md#hoja-de-ruta).
 
 ## Qué hay en la fase 1
 
-- **AR sin marcadores (Android, Chrome):** detección de paredes y suelo con WebXR (hit-test), ancla en el mundo real, burgo “incrustado” en la pared con profundidad (máscara de oclusión) o como diorama sobre el piso. Tamaño ajustable de 25 cm a 6 m (a tamaño grande puedes “entrar” caminando).
+- **AR sin marcadores (Android, Chrome):** detección de paredes y suelo con WebXR (hit-test), ancla en el mundo real, burgo que sale de un hueco roto en la pared (yeso desprendido, ladrillo viejo, musgo, enredaderas) sobre una repisa que proyecta sombra en tu pared real, y que se adentra en el muro en terrazas (máscara de oclusión); o como diorama sobre el piso. Tamaño ajustable de 25 cm a 6 m (a tamaño grande puedes “entrar” caminando).
 - **Maqueta 3D (iPhone, escritorio, cualquier navegador):** el mismo burgo dentro de una pared pintada o como diorama sobre la mesa, con cámara orbital y modo “entrar” que sigue a un duende a su altura.
 - **Pantalla de carga** con un viaje nocturno por el bosque hasta un pueblo con faroles y luciérnagas.
 - **8 ubicaciones** con terreno, vegetación, agua, cielo y partículas propias: Claro del Bosque Viejo, Orilla del Lago Espejo, Paso Nevado, Pantano, Acantilado, Valle del Otoño, Cañón de Arenisca e Isla Flotante Arcana.
 - **Duendecillos:** 11 especies (duende, trasgo, gnomo, seta, musgo, corteza, flor, piedra, cornudo, ratonero, astado), **20 estilos** iniciales, 8 personalidades con su propia cara y diálogos.
 - **Guardarropa mágico-medieval:** 9 sombreros (+ sin sombrero), 8 camisas, 7 pantalones, 7 calzados y 14 tintes.
 - **Nombres:** bautiza a cada duende y a tu burgo (el nombre aparece tallado en el letrero sobre el hueco).
-- **Jugabilidad:** 12 edificios con 3–4 niveles, 5 recursos, producción, hambre/energía/ánimo, desgaste y reparación, llegada de vecinos, 20 misiones encadenadas que te piden los propios duendes, expansiones “hacia lo profundo” de la pared, viajes a burgos vecinos de los que vuelven con regalos e historias.
+- **Jugabilidad:** 12 edificios con 3–4 niveles, 5 recursos, producción, hambre/energía/ánimo, desgaste y reparación, llegada de vecinos, 20 misiones encadenadas que te piden los propios duendes, expansiones “hacia lo profundo” de la pared (cada excavación abre una terraza más alta, con muro de contención y escalera), viajes a burgos vecinos de los que vuelven con regalos e historias.
 - **Física** (Rapier) para barriles, cajas, calabazas, heno y troncos: los empujas con el dedo y los duendes los apartan al pasar.
 - **Agua** con olas, espuma en la orilla según la profundidad real, reflejo del cielo y brillo del sol/luna; **ciclo día/noche** con ventanas que se encienden, humo y halos de faroles.
 - **Interfaz** de madera y pergamino hecha a mano en CSS/SVG (sin imágenes ni emojis), tipografías IM Fell English SC y EB Garamond.
@@ -86,4 +92,4 @@ docs/GDD.md              Documento de diseño
 
 ## Recursos y licencias
 
-Todo el arte de la fase 1 es **procedural y original** (geometría y texturas generadas por código). El sistema está preparado para sustituir piezas por modelos glTF libres (CC0) o generados por IA al final del proyecto. Tipografías: IM Fell English SC y EB Garamond (SIL Open Font License).
+La geometría es **procedural y original** (generada por código). Las texturas de piedra, revoque, tejas, paja, madera, empedrado, tierra y ladrillo son fotográficas de [Poly Haven](https://polyhaven.com) con licencia **CC0**, reducidas a 512 px (ver `public/textures/LICENSE.md`); si alguna no carga, el juego usa su versión procedural. El sistema está preparado para sustituir piezas por modelos glTF libres (CC0) o generados por IA al final del proyecto. Tipografías: IM Fell English SC y EB Garamond (SIL Open Font License).

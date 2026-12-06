@@ -3,7 +3,7 @@ import { Biome, TreeKind } from '../data/biomes';
 import { MeshBuilder, CYL, CYL6, CONE, ICO, SPHERE, jitter } from '../util/geom';
 import { Rng } from '../util/random';
 import { Terrain } from './Terrain';
-import { TERRAIN_W, TERRAIN_D, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL } from './layout';
+import { TERRAIN_W, TERRAIN_D, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, isCut, wallCut, WALL_Z } from './layout';
 
 export const windUniform = { value: 0 };
 
@@ -161,6 +161,8 @@ export class Vegetation {
       const x = rng.range(-TERRAIN_W / 2 + 0.6, TERRAIN_W / 2 - 0.6);
       const z = rng.range(-TERRAIN_D / 2 + 0.6, TERRAIN_D / 2 - 0.6);
       if (!outsideGrid(x, z, 0.9)) continue;
+      // En la pared: nada de árboles en la repisa (taparían el burgo) ni flotando delante del muro
+      if (wallCut.on && z > WALL_Z - 2.2) continue;
       const h = terrain.getHeight(x, z);
       if (h < WATER_LEVEL + 0.15 || terrain.slope(x, z) > 1.1) continue;
       // Menos árboles delante para no tapar la vista de la aldea
@@ -197,7 +199,7 @@ export class Vegetation {
     const rocks: THREE.Matrix4[] = [];
     for (let i = 0; i < 60; i++) {
       const x = rng.range(-TERRAIN_W / 2 + 0.4, TERRAIN_W / 2 - 0.4), z = rng.range(-TERRAIN_D / 2 + 0.4, TERRAIN_D / 2 - 0.4);
-      if (!outsideGrid(x, z, 0.5)) continue;
+      if (!outsideGrid(x, z, 0.5) || isCut(x, z, 0.5)) continue;
       const sc = rng.range(0.25, 0.9);
       q.setFromEuler(new THREE.Euler(rng.next(), rng.next() * 6, rng.next()));
       m.compose(p.set(x, terrain.getHeight(x, z) - sc * 0.15, z), q, s.set(sc, sc * rng.range(0.5, 0.9), sc));
@@ -227,7 +229,7 @@ export class Vegetation {
     let ti = 0, fi = 0;
     for (let i = 0; i < nT * 3 && (ti < nT || fi < flowers.count); i++) {
       const x = rng.range(-TERRAIN_W / 2 + 0.2, TERRAIN_W / 2 - 0.2), z = rng.range(-TERRAIN_D / 2 + 0.2, TERRAIN_D / 2 - 0.2);
-      if (!outsideGrid(x, z, 0.05)) continue;
+      if (!outsideGrid(x, z, 0.05) || isCut(x, z, 0.15)) continue;
       const h = terrain.getHeight(x, z);
       if (h < WATER_LEVEL + 0.05 || terrain.slope(x, z) > 0.7) continue;
       const sc = rng.range(0.7, 1.4);
@@ -252,7 +254,7 @@ export class Vegetation {
       for (let i = 0; i < 900 && k < 70; i++) {
         const x = rng.range(-12, 12), z = rng.range(-11, 11);
         const h = terrain.getHeight(x, z);
-        if (h > WATER_LEVEL - 0.15 || h < WATER_LEVEL - 0.8) continue;
+        if (h > WATER_LEVEL - 0.15 || h < WATER_LEVEL - 0.8 || isCut(x, z, 0.3)) continue;
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng.next() * 6.28);
         const sc = rng.range(0.6, 1.3);
         m.compose(p.set(x, WATER_LEVEL + 0.012, z), q, s.set(sc, 1, sc));

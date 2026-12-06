@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LoadingScreen } from './loading/LoadingScreen';
-import { getTextures } from './world/textures';
+import { getTextures, loadPhotoTextures } from './world/textures';
 import { getMaterials } from './world/materials';
 import { initPhysics } from './physics/Physics';
 import { arSupported, ARView } from './xr/ARView';
@@ -57,6 +57,7 @@ export class App {
     L.setProgress(0.05);
     await Promise.race([Promise.all([document.fonts.load('40px "IM Fell English SC"'), document.fonts.load('18px "EB Garamond"')]), wait(2500)]);
     L.setProgress(0.15);
+    await Promise.race([loadPhotoTextures(Math.min(8, this.renderer.capabilities.getMaxAnisotropy())), wait(8000)]);
     await nextFrame();
     getTextures();
     getMaterials();

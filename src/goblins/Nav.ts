@@ -1,5 +1,5 @@
 import { Village } from '../world/Village';
-import { GRID_W, GRID_X0, GRID_Z_FRONT, WATER_LEVEL } from '../world/layout';
+import { GRID_W, GRID_X0, GRID_Z_FRONT, WATER_LEVEL, isCut, tierOfRow, stairAt } from '../world/layout';
 
 /** Rejilla de navegación + A* (8 direcciones). Se recalcula al construir/expandir. */
 export class Nav {
@@ -21,9 +21,19 @@ export class Nav {
       const [x, z] = this.cellToWorld(i, j);
       let ok = this.village.heightAt(x, z) > WATER_LEVEL + 0.08 && this.village.terrain.slope(x, z) < 0.55;
       if (ok && this.village.occupant(i, j)) ok = false;
-      if (z > 10.6) ok = false;
+      if (z > 10.6 || isCut(x, z, 0.35)) ok = false;
+      if (stairAt(i, j, this.village.rows)) ok = true; // la rampa de la escalera siempre se puede pisar
       this.walk[a * this.h + b] = ok ? 1 : 0;
     }
+  }
+
+  /** Entre terrazas sólo se pasa por la escalera (en línea recta). */
+  private canStep(ci: number, cj: number, ni: number, nj: number): boolean {
+    const ta = tierOfRow(Math.max(cj, 0)), tb = tierOfRow(Math.max(nj, 0));
+    if (ta === tb) return true;
+    const rows = this.village.rows;
+    const sa = stairAt(ci, cj, rows), sb = stairAt(ni, nj, rows);
+    return !!sa && sa === sb && ci === ni;
   }
 
   cellToWorld(i: number, j: number): [number, number] {
@@ -82,6 +92,7 @@ export class Nav {
       for (const [di, dj] of dirs) {
         const ni = ci + di, nj = cj + dj;
         if (!this.walkable(ni, nj)) continue;
+        if (!this.canStep(ci, cj, ni, nj)) continue;
         if (di && dj && (!this.walkable(ci + di, cj) || !this.walkable(ci, cj + dj))) continue;
         const nk = key(ni, nj);
         if (closed[nk]) continue;

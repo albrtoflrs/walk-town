@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PlaceMode } from './types';
 import { SaveData, Resources, ResKey, RES_KEYS, GoblinData, BuildingData } from './types';
 import { writeSave, uid, goblinFromStyle } from './Save';
 import { Village, PlacedBuilding } from '../world/Village';
@@ -67,6 +68,12 @@ export class Game {
   }
 
   // ------------------------------------------------------------- eventos
+  /** Cambia pared/piso: el recorte de la repisa cambia por dónde pueden caminar los duendes. */
+  setPlaceMode(mode: PlaceMode, ar: boolean) {
+    this.village.setMode(mode, ar);
+    this.nav.rebuild();
+  }
+
   on(evt: string, fn: Handler) {
     if (!this.handlers.has(evt)) this.handlers.set(evt, []);
     this.handlers.get(evt)!.push(fn);

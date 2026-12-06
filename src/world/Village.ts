@@ -12,7 +12,10 @@ import { Vegetation, windUniform } from './Vegetation';
 import { Sky } from './Sky';
 import { WallPortal, signPost } from './Portal';
 import { ambientParticles, smokeParticles, glowParticles } from './Particles';
-import { GRID_W, GRID_X0, GRID_Z_FRONT, rowsFor, FRONT_Z, TERRAIN_W } from './layout';
+import { GRID_W, GRID_X0, GRID_Z_FRONT, rowsFor, FRONT_Z, TERRAIN_W, tierOfRow, stairAt, wallCut } from './layout';
+import { buildTerraces } from './Terraces';
+import { Ledge } from './Ledge';
+import { cutUniforms } from './Terrain';
 
 export interface PlacedBuilding {
   data: BuildingData;
@@ -53,8 +56,12 @@ export class Village {
   private ghostMat = new THREE.MeshBasicMaterial({ color: 0x9fe07a, transparent: true, opacity: 0.45, depthWrite: false });
   private pops: { obj: THREE.Object3D; t: number }[] = [];
   private elapsed = 0;
+  private terraces: THREE.Mesh | null = null;
+  readonly ledge: Ledge;
 
   constructor(save: SaveData) {
+    wallCut.on = false;
+    cutUniforms.uCut.value = 0;
     this.biome = biomeById(save.biomeId);
     this.rows = rowsFor(save.expansions);
     this.time = save.time;
@@ -66,6 +73,9 @@ export class Village {
     this.vegetation = new Vegetation(this.biome);
     this.vegetation.rebuild(this.terrain, this.rows);
     this.sky = new Sky(this.biome.skyTop, this.biome.skyHorizon);
+    this.ledge = new Ledge(this.biome);
+    this.ledge.rebuild(this.terrain);
+    this.ledge.group.visible = false;
     this.portal = new WallPortal(save.cityName);
     this.post = signPost(save.cityName);
     this.post.group.position.set(-3.2, this.terrain.getHeight(-3.2, 9.6), 9.6);
@@ -77,8 +87,10 @@ export class Village {
     this.sun.shadow.normalBias = 0.02;
     this.world.add(this.sun, this.sun.target, this.hemi);
     this.world.add(this.terrain.mesh, this.terrain.skirt, this.water.mesh, this.vegetation.group, this.sky.mesh, this.portal.group, this.post.group, this.ambient, this.frontier);
+    this.world.add(this.ledge.group);
+    this.rebuildTerraces();
     this.resetOccupancy();
-    for (const b of save.buildings) this.addBuilding(b, false);
+    this.placeSaved(save);
     this.buildFrontier();
     this.refreshEmitters();
     this.setScale(1);
@@ -92,13 +104,56 @@ export class Village {
     this.portal.setWallVisible(!ar);
     this.sky.mesh.visible = wall;
     this.post.group.visible = !wall;
+    this.ledge.group.visible = wall;
+    if (wallCut.on !== wall) {
+      wallCut.on = wall;
+      cutUniforms.uCut.value = wall ? 1 : 0;
+      this.rebuildWater();
+      this.vegetation.rebuild(this.terrain, this.rows);
+      this.refreshEmitters();
+    }
+  }
+
+  private rebuildWater() {
+    this.world.remove(this.water.mesh);
+    this.water.mesh.geometry.dispose();
+    this.water = new Water(this.biome, this.terrain);
+    this.world.add(this.water.mesh);
+  }
+
+  private rebuildTerraces() {
+    if (this.terraces) { this.world.remove(this.terraces); this.terraces.geometry.dispose(); }
+    this.terraces = buildTerraces(this.rows);
+    if (this.terraces) this.world.add(this.terraces);
+  }
+
+  /**
+   * Coloca los edificios guardados. Si alguno quedó a caballo entre dos terrazas o sobre una
+   * escalera (partidas anteriores a las terrazas), se mueve al hueco válido más cercano.
+   */
+  private placeSaved(save: SaveData) {
+    const bad: BuildingData[] = [];
+    for (const b of save.buildings) {
+      if (this.canPlace(b.type, b.i, b.j)) this.addBuilding(b, false);
+      else bad.push(b);
+    }
+    for (const b of bad) {
+      let best: [number, number] | null = null, bd = Infinity;
+      for (let i = 0; i < GRID_W; i++) for (let j = 0; j < this.rows; j++) {
+        if (!this.canPlace(b.type, i, j)) continue;
+        const d = (i - b.i) ** 2 + (j - b.j) ** 2 * 1.5;
+        if (d < bd) { bd = d; best = [i, j]; }
+      }
+      if (best) [b.i, b.j] = best;
+      this.addBuilding(b, false);
+    }
   }
 
   setScale(s: number) {
     this.scale = s;
     this.root.scale.setScalar(s);
     const cam = this.sun.shadow.camera;
-    const r = 15 * s;
+    const r = 19 * s; // el borde del mapa de sombras debe quedar fuera de la vista (si no, deja líneas en la pared)
     cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
     cam.near = 0.5 * s;
     cam.far = 80 * s;
@@ -130,9 +185,11 @@ export class Village {
 
   canPlace(type: string, i: number, j: number, ignoreUid?: string): boolean {
     const [w, d] = this.footprint(type);
+    if (tierOfRow(j) !== tierOfRow(j + d - 1)) return false; // no puede quedar a caballo entre terrazas
     for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) {
       const ii = i + a, jj = j + b;
       if (!this.inBounds(ii, jj)) return false;
+      if (stairAt(ii, jj, this.rows)) return false;
       const o = this.occ[ii][jj];
       if (o && o !== ignoreUid) return false;
     }
@@ -146,8 +203,19 @@ export class Village {
 
   /** Casilla delante de la puerta (hacia el observador). */
   doorOf(b: BuildingData): [number, number] {
-    const [w] = this.footprint(b.type);
-    return [b.i + Math.floor(w / 2), b.j - 1];
+    const [w, d] = this.footprint(b.type);
+    const t = tierOfRow(b.j);
+    const mid = b.i + Math.floor(w / 2);
+    // Delante si es la misma terraza; si no, a un lado o detrás (la puerta no puede dar a un muro)
+    const options: [number, number][] = [[mid, b.j - 1], [b.i - 1, b.j], [b.i + w, b.j], [b.i - 1, b.j + d - 1], [b.i + w, b.j + d - 1], [mid, b.j + d]];
+    for (const [i, j] of options) {
+      if (j >= 0 && tierOfRow(j) !== t) continue;
+      if (j < 0 && t !== 0) continue;
+      if (this.occupant(i, j) || stairAt(i, j, this.rows)) continue;
+      if (i < -2 || i > GRID_W + 1) continue;
+      return [i, j];
+    }
+    return [mid, b.j - 1];
   }
 
   // ------------------------------------------------------------- edificios
@@ -210,6 +278,7 @@ export class Village {
       for (const p of pb.res.smoke) smoke.push(p.clone().applyMatrix4(pb.group.matrix));
       for (const p of pb.res.glows) glow.push(p.clone().applyMatrix4(pb.group.matrix));
     }
+    if (this.mode === 'wall') glow.push(...this.ledge.glows);
     for (const old of [this.smoke, this.glows]) if (old) { this.world.remove(old); old.geometry.dispose(); (old.material as THREE.Material).dispose(); }
     this.smoke = smokeParticles(smoke);
     this.glows = glowParticles(glow);
@@ -220,11 +289,11 @@ export class Village {
   expand(expansions: number) {
     this.rows = rowsFor(expansions);
     this.terrain.rebuild(this.rows);
-    this.world.remove(this.water.mesh);
-    this.water.mesh.geometry.dispose();
-    this.water = new Water(this.biome, this.terrain);
-    this.world.add(this.water.mesh);
+    this.rebuildWater();
     this.vegetation.rebuild(this.terrain, this.rows);
+    this.ledge.rebuild(this.terrain);
+    this.rebuildTerraces();
+    this.refreshEmitters();
     for (const pb of this.buildings.values()) pb.group.position.y = this.terrain.getHeight(pb.group.position.x, pb.group.position.z);
     this.buildFrontier();
     if (this.gridLines) this.showGrid(true);

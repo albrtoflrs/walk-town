@@ -24,7 +24,7 @@ export class MaquetaView {
 
   constructor(private renderer: THREE.WebGLRenderer, private game: Game, private uiRoot: HTMLElement) {
     const v = game.village;
-    v.setMode(game.save.mode === 'wall' ? 'wall' : 'floor', false);
+    game.setPlaceMode(game.save.mode === 'wall' ? 'wall' : 'floor', false);
     v.setScale(1);
     this.scene.add(v.root);
     this.scene.fog = new THREE.FogExp2(v.fogColor, v.biome.fogDensity);

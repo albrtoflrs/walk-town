@@ -103,7 +103,7 @@ Un techo para todos · Barrigas llenas · ¿Cómo me llamo? · Moda del burgo ·
 
 ## Pared y piso
 
-- **Pared:** una máscara invisible con un hueco escribe profundidad alrededor; el burgo, su cielo y su niebla viven *detrás* del plano de la pared. Marco de vigas, piedras sueltas y letrero tallado con el nombre del burgo. Las excavaciones amplían el terreno edificable hacia el fondo.
+- **Pared:** el yeso se rompe en un hueco irregular (ladrillo viejo a la vista, grosor del muro, manchas de humedad, musgo, grietas y enredaderas). Las 3 primeras filas forman una **repisa** que sale del muro (masa de tierra y raíces, guirnalda de farolillos, barriles) y proyecta sombra sobre la pared real; el letrero con el nombre cuelga bajo su borde. Detrás del plano de la pared, una máscara invisible deja ver el resto solo a través del hueco: el burgo sube en **terrazas** (muros de contención con escalera) y cada excavación añade una terraza más alta al fondo. Nada puede construirse a caballo entre dos terrazas ni sobre una escalera; los duendes cambian de terraza solo por las escaleras.
 - **Piso:** diorama con corte de tierra estratificada, sombra sobre el suelo real, letrero en poste y giro libre. A tamaño grande (varios metros) puedes caminar entre las casas.
 
 ## Hoja de ruta

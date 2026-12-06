@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Biome } from '../data/biomes';
-import { TERRAIN_W, TERRAIN_D, WATER_LEVEL } from './layout';
+import { TERRAIN_W, TERRAIN_D, WATER_LEVEL, isCut } from './layout';
 import { Terrain } from './Terrain';
 
 /**
@@ -92,6 +92,7 @@ export class Water {
     for (let t = 0; t < pos.count; t += 3) {
       let any = false;
       for (let k = 0; k < 3; k++) if (terrain.getHeight(pos.getX(t + k), pos.getZ(t + k)) < WATER_LEVEL + 0.12) any = true;
+      if (any && [0, 1, 2].every((k) => isCut(pos.getX(t + k), pos.getZ(t + k)))) any = false;
       if (any) for (let k = 0; k < 3; k++) keep.push(pos.getX(t + k), 0, pos.getZ(t + k));
     }
     const geo = new THREE.BufferGeometry();

@@ -44,6 +44,23 @@ function windowAt(b: MeshBuilder, x: number, y: number, z: number, ry: number, w
   b.add('timber', BOX, x + dx * 0.02, y, z + dz * 0.02, 0, ry, 0, w + 0.06, 0.04, 0.04);
   b.add('timber', BOX, x + dx * 0.02, y, z + dz * 0.02, 0, ry, 0, 0.04, h, 0.04);
   b.add('timber', BOX, x + dx * 0.03, y - h / 2 - 0.03, z + dz * 0.03, 0, ry, 0, w + 0.1, 0.05, 0.08);
+  // Jardinera con flores en algo más de la mitad de las ventanas (determinista por posición)
+  const hsh = Math.abs(Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + ry) * 43758.5453) % 1;
+  if (hsh < 0.6) {
+    const by = y - h / 2 - 0.1;
+    b.add('planks', BOX, x + dx * 0.08, by, z + dz * 0.08, 0, ry, 0, w + 0.06, 0.09, 0.1, 0.5);
+    const cols = [0xd8486a, 0xf0a030, 0xb070e0, 0xf4e8f0, 0xe85030, 0xf0d040];
+    const c1 = cols[Math.floor(hsh * 97) % cols.length], c2 = cols[Math.floor(hsh * 61 + 2) % cols.length];
+    const n = 4;
+    for (let k = 0; k < n; k++) {
+      const off = (k / (n - 1) - 0.5) * w;
+      const px = x + Math.cos(ry) * off + dx * 0.09, pz = z - Math.sin(ry) * off + dz * 0.09;
+      b.add('vcolor', ICO, px, by + 0.08, pz, 0, k, 0, 0.09, 0.07, 0.09, 0, 0x3f7a32);
+      b.add('vcolor', ICO, px, by + 0.12, pz + dz * 0.02, 0, k, 0, 0.055, 0.05, 0.055, 0, k % 2 ? c1 : c2);
+    }
+    // hiedra que cae de la jardinera
+    b.add('vcolor', ICO, x + Math.cos(ry) * w * 0.3 + dx * 0.12, by - 0.1, z - Math.sin(ry) * w * 0.3 + dz * 0.12, 0, 0, 0, 0.06, 0.16, 0.05, 0, 0x4a7a2a);
+  }
 }
 
 /** Casa de entramado (estilo centroeuropeo medieval). */

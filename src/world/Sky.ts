@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRONT_Z } from './layout';
+import { WALL_Z } from './layout';
 
 /** Bóveda celeste detrás de la pared (medio domo): degradado, sol, luna y estrellas. */
 export class Sky {
@@ -53,7 +53,7 @@ export class Sky {
         }`,
     });
     this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.position.set(0, -1, FRONT_Z - 0.05);
+    this.mesh.position.set(0, -1, WALL_Z - 0.05);
     this.mesh.renderOrder = -50;
     this.mesh.frustumCulled = false;
     this.mesh.name = 'sky';

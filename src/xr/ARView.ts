@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Game } from '../game/Game';
 import { particleViewport } from '../world/Particles';
 import { OPENING } from '../world/Portal';
-import { FRONT_Z, TERRAIN_W, TERRAIN_D } from '../world/layout';
+import { WALL_Z, TERRAIN_W, TERRAIN_D } from '../world/layout';
 import { el } from '../ui/UI';
 import { icon } from '../ui/icons';
 
@@ -49,7 +49,7 @@ export class ARView {
     this.surface = game.save.mode === 'floor' ? 'floor' : 'wall';
     this.width = this.surface === 'wall' ? 1.0 : 0.8;
     const v = game.village;
-    v.setMode(this.surface, true);
+    game.setPlaceMode(this.surface, true);
     v.root.matrixAutoUpdate = false;
     v.root.visible = false;
     this.scene.add(v.root);
@@ -133,7 +133,7 @@ export class ARView {
   private setSurface(s: Surface) {
     this.surface = s;
     this.game.save.mode = s;
-    this.game.village.setMode(s, true);
+    this.game.setPlaceMode(s, true);
     const btn = this.bar.querySelector('[data-a="surface"]')!;
     btn.innerHTML = `${icon(s === 'wall' ? 'floor' : 'wall')} ${s === 'wall' ? 'Usar piso' : 'Usar pared'}`;
     this.bar.querySelector('[data-a="rotate"]')!.classList.toggle('hidden', s === 'wall' || !this.placed);
@@ -218,7 +218,7 @@ export class ARView {
     const s = this.scale;
     v.setScale(s);
     if (!this.placed) return;
-    const off = this.surface === 'wall' ? new THREE.Vector3(0, -(OPENING.y0 + OPENING.y1) / 2, -FRONT_Z) : new THREE.Vector3(0, 2.62, 0);
+    const off = this.surface === 'wall' ? new THREE.Vector3(0, -(OPENING.y0 + OPENING.y1) / 2, -WALL_Z) : new THREE.Vector3(0, 2.62, 0);
     const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.surface === 'floor' ? this.yaw : 0);
     const rot = this.desiredRot.clone().multiply(yawQ);
     const local = new THREE.Matrix4().compose(off.clone().multiplyScalar(s).applyQuaternion(rot), rot, new THREE.Vector3(s, s, s));

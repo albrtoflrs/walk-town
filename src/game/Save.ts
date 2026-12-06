@@ -66,7 +66,7 @@ export function newGame(cityName: string, biomeId: string, mode: PlaceMode): Sav
     resources,
     buildings: [
       { uid: uid('b'), type: 'salon', i: 5, j: 3, level: 1, condition: 1 },
-      { uid: uid('b'), type: 'cabana', i: 2, j: 2, level: 1, condition: 1 },
+      { uid: uid('b'), type: 'cabana', i: 2, j: 1, level: 1, condition: 1 },
       { uid: uid('b'), type: 'cabana', i: 9, j: 3, level: 1, condition: 0.8 },
       { uid: uid('b'), type: 'huerto', i: 11, j: 1, level: 1, condition: 1 },
       { uid: uid('b'), type: 'farol', i: 4, j: 1, level: 1, condition: 1 },
