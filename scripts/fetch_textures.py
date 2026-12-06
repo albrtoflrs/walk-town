@@ -36,6 +36,7 @@ SETS = {
     'grass':   ('leafy_grass', 'detail:1.35'),
     'dirt':    ('forest_ground_04', 'detail:1.1'),
     'rock':    ('rock_face_03', 'detail:1.0'),
+    'bark':    ('bark_brown_02', 'gray:0.62'),
 }
 HDRI = ('kloofendal_48d_partly_cloudy_puresky', os.path.join(ROOT, 'env', 'sky_1k.hdr'))
 

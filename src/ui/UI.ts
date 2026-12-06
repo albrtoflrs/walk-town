@@ -5,6 +5,9 @@ import { buildingDef, costFor, EXPANSION_SALON } from '../data/buildings';
 import { quality, savedLevel, setSavedLevel, detectLevel, QUALITY_NAMES, QualityLevel } from '../gfx/quality';
 import { questById } from '../data/quests';
 import { WARDROBE, SLOT_NAMES, DYES, Slot } from '../data/wardrobe';
+import { portrait, LivePreview, buildingThumb } from './Portrait';
+import { HAMLET_SLOTS, HAMLET_KINDS, HAMLET_COST, HAMLET_SALON, HAMLET_MAX_LEVEL, hamletKind } from '../data/hamlets';
+import type { Appearance } from '../goblins/GoblinModel';
 import { PERSONALITY_NAMES, styleById } from '../data/styles';
 import { speciesById } from '../data/species';
 import { NEIGHBORS } from '../data/neighbors';
@@ -21,6 +24,8 @@ export function el<T extends HTMLElement = HTMLElement>(html: string): T {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+const appearanceOf = (d: { species: string; skin: number; outfit: Appearance['outfit']; colors: Appearance['colors']; personality: Appearance['personality'] }): Appearance =>
+  ({ species: d.species, skin: d.skin, outfit: { ...d.outfit }, colors: { ...d.colors }, scale: 1, personality: d.personality });
 
 function costHtml(cost: Partial<Resources>, have: Resources) {
   return `<div class="cost">${Object.entries(cost).map(([k, v]) => `<span class="${have[k as ResKey] < (v ?? 0) ? 'short' : ''}">${icon(k)}${v}</span>`).join('')}</div>`;
@@ -53,6 +58,15 @@ export class UI {
   private current: (() => void) | null = null;
   private typeTimer = 0;
   private wardrobeSlot: Slot = 'hat';
+  private preview: LivePreview | null = null;
+
+  /** Monta (o reutiliza) la vista 3D viva del duende en el hueco `.stage` de la hoja. */
+  private mountPreview(body: HTMLElement, app: Appearance) {
+    const host = body.querySelector<HTMLElement>('.stage');
+    if (!host) return;
+    if (this.preview?.alive) { this.preview.attach(host); this.preview.set(app); }
+    else this.preview = new LivePreview(host, app);
+  }
 
   constructor(private root: HTMLElement, private game: Game, private opts: UIOptions) {
     this.hud = el(`<div id="hud">
@@ -86,6 +100,13 @@ export class UI {
       if (t.closest?.('button, input, .sheet, #dialogue, .resbar, .ribbon, .sizer, .hint, .place-confirm, .mg-top, .mg-controls')) e.preventDefault();
     });
 
+    this.sheet.addEventListener('pointerdown', () => (this.pressing = true));
+    const release = () => {
+      if (!this.pressing) return;
+      // tras el click
+      setTimeout(() => { this.pressing = false; if (this.pendingDraw) { this.pendingDraw = false; this.refresh(); } }, 0);
+    };
+    for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, release);
     this.hud.addEventListener('click', (e) => this.onAction((e.target as HTMLElement).closest('[data-act]')?.getAttribute('data-act')));
     this.sheet.querySelector('[data-act="close"]')!.addEventListener('click', () => this.closeSheet());
     this.buildHint.addEventListener('click', (e) => {
@@ -122,6 +143,9 @@ export class UI {
     if (cloud.conflict) setTimeout(() => this.toast('Tu cuenta tiene otro burgo guardado. Abre «Burgo» para elegir cuál conservar.', 'info'), 2500);
   }
   private offCloud: () => void;
+  private lastHtml = '';
+  private pressing = false;
+  private pendingDraw = false;
   private mg: HTMLElement;
   private mgTimer = 0;
 
@@ -198,10 +222,15 @@ export class UI {
         tabsEl.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => onTab?.(b.getAttribute('data-tab')!)));
       }
       const body = this.sheet.querySelector('.sheet-body') as HTMLElement;
-      body.innerHTML = render();
+      const html = render();
+      if (same && html === this.lastHtml) return; // nada cambió: no tocar los botones
+      if (same && this.pressing) { this.pendingDraw = true; return; } // espera a que se levante el dedo
+      this.lastHtml = html;
+      body.innerHTML = html;
       bind(body);
     };
-    this.current = draw;
+    let same = false;
+    this.current = () => { same = true; draw(); };
     draw();
     this.sheet.classList.add('open');
   }
@@ -223,7 +252,8 @@ export class UI {
       const r = g.save.resources;
       return `<p class="lore">Elige qué levantar. Los edificios miran siempre hacia ti.</p><div class="cards">${Game.allBuildable().map((d) => {
         const locked = d.requires && g.salonLevel < d.requires;
-        return `<button class="card ${locked ? 'locked' : ''}" data-b="${d.id}"><span class="ic">${icon(d.icon)}</span><b>${d.name}</b><p>${d.desc}</p>${locked ? `<span class="lock">Salón del Burgo nivel ${d.requires}</span>` : costHtml(costFor(d, 1), r)}</button>`;
+        const th = buildingThumb(d.id, 1, 150);
+        return `<button class="card ${locked ? 'locked' : ''}" data-b="${d.id}">${th ? `<span class="bthumb"><img src="${th}" alt=""></span>` : `<span class="ic">${icon(d.icon)}</span>`}<b>${d.name}</b><p>${d.desc}</p>${locked ? `<span class="lock">Salón del Burgo nivel ${d.requires}</span>` : costHtml(costFor(d, 1), r)}</button>`;
       }).join('')}</div>`;
     }, (body) => {
       body.querySelectorAll('[data-b]').forEach((b) => b.addEventListener('click', () => {
@@ -247,7 +277,9 @@ export class UI {
       const residents = g.save.goblins.filter((x) => x.homeId === uid).map((x) => x.name.split(' ')[0]);
       const r = g.save.resources;
       const canUp = b.level < def.maxLevel;
-      return `<p class="lore">${def.desc}</p>
+      const now = buildingThumb(b.type, b.level, 180), next = canUp ? buildingThumb(b.type, b.level + 1, 180) : '';
+      return `${now ? `<div class="bstage"><figure><img src="${now}" alt=""><figcaption>Ahora</figcaption></figure>${next ? `<span class="arrow">➜</span><figure class="next"><img src="${next}" alt=""><figcaption>Nivel ${b.level + 1}</figcaption></figure>` : ''}</div>` : ''}
+        <p class="lore">${def.desc}</p>
         <dl class="kv"><dt>Nivel</dt><dd>${'★'.repeat(b.level)}${'☆'.repeat(def.maxLevel - b.level)}</dd>
         <dt>Estado</dt><dd>${Math.round(b.condition * 100)}%<div class="meter ${b.condition < 0.45 ? 'warn' : ''}"><i style="width:${b.condition * 100}%"></i></div></dd>
         ${def.produce ? `<dt>Produce</dt><dd class="cost">${prod}</dd>` : ''}
@@ -294,7 +326,8 @@ export class UI {
       if (tab === 'ficha') {
         const home = d.homeId ? 'Cabaña' : '<i>sin casa</i>';
         const job = d.jobId ? buildingDef(g.village.buildings.get(d.jobId)?.data.type ?? 'cabana').name : '<i>sin oficio</i>';
-        return `<div class="name-edit"><input maxlength="28" value="${esc(d.name)}" aria-label="Nombre"><button class="btn wax" data-a="name">Bautizar</button></div>
+        return `<div class="stage small"><span class="stage-hint">Arrastra para girar · doble toque: baile</span></div>
+          <div class="name-edit"><input maxlength="28" value="${esc(d.name)}" aria-label="Nombre"><button class="btn wax" data-a="name">Bautizar</button></div>
           <p class="lore">${styleById(d.styleId).name} · ${speciesById(d.species).name} · ${PERSONALITY_NAMES[d.personality]}</p>
           <dl class="kv">${meter('Saciedad', d.hunger)}${meter('Energía', d.energy)}${meter('Ánimo', d.mood)}${meter('Amistad', d.friendship)}
           <dt>Hogar</dt><dd>${home}</dd><dt>Oficio</dt><dd>${job}</dd>
@@ -304,11 +337,15 @@ export class UI {
       }
       const slot = this.wardrobeSlot;
       const items = WARDROBE[slot];
-      return `<div class="slots">${(Object.keys(SLOT_NAMES) as Slot[]).map((s) => `<button class="tab ${s === slot ? 'sel' : ''}" data-slot="${s}">${SLOT_NAMES[s]}</button>`).join('')}</div>
-        <div class="items">${items.map((it) => {
+      const look = appearanceOf(d);
+      const framing = slot === 'hat' ? 'head' : 'full';
+      return `<div class="stage"><span class="stage-hint">Arrastra para girar · doble toque: baile</span></div>
+        <div class="slots">${(Object.keys(SLOT_NAMES) as Slot[]).map((s) => `<button class="tab ${s === slot ? 'sel' : ''}" data-slot="${s}">${SLOT_NAMES[s]}</button>`).join('')}</div>
+        <div class="items visual">${items.map((it) => {
           const locked = it.unlock && !g.save.questsDone.includes(it.unlock);
           const pay = it.stars && !g.activities.owns(`garment:${slot}:${it.id}`);
-          return `<button class="item ${d.outfit[slot] === it.id ? 'sel' : ''} ${locked || pay ? 'locked' : ''}" data-item="${it.id}"><b>${it.name}</b><small>${locked ? 'Se gana con una misión' : pay ? `${icon('star')} ${it.stars} estrellas · ${it.desc}` : it.desc}</small></button>`;
+          const thumb = portrait({ ...look, outfit: { ...look.outfit, [slot]: it.id } }, framing, 132);
+          return `<button class="item ${d.outfit[slot] === it.id ? 'sel' : ''} ${locked || pay ? 'locked' : ''}" data-item="${it.id}"><span class="thumb ${framing}">${thumb ? `<img src="${thumb}" alt="">` : ''}${locked ? `<i class="badge">${icon('lock')}</i>` : pay ? `<i class="badge star">${icon('star')}${it.stars}</i>` : ''}</span><b>${it.name}</b><small>${locked ? 'Se gana con una misión' : it.desc}</small></button>`;
         }).join('')}</div>
         <div class="field"><label>Tinte de ${SLOT_NAMES[slot].toLowerCase()}</label><div class="dyes">${DYES.map((c) => `<button class="dye ${d.colors[slot] === c.color ? 'sel' : ''}" data-dye="${c.color}" title="${c.name}" style="background:${hex(c.color)}"></button>`).join('')}</div></div>`;
     };
@@ -322,6 +359,7 @@ export class UI {
       body.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => { this.wardrobeSlot = b.getAttribute('data-slot') as Slot; this.openGoblin(id, 'ropa'); }));
       body.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => g.setGarment(id, this.wardrobeSlot, b.getAttribute('data-item')!)));
       body.querySelectorAll('[data-dye]').forEach((b) => b.addEventListener('click', () => g.setDye(id, this.wardrobeSlot, Number(b.getAttribute('data-dye')))));
+      this.mountPreview(body, appearanceOf(d));
     };
     this.openSheet(d.name, render, bind, tabs, onTab);
     this.lastSelectionPanel = this.current;
@@ -412,7 +450,7 @@ export class UI {
     this.openSheet(`Duendes de ${g.save.cityName}`, () => `<div class="gob-list">${g.save.goblins.map((d) => {
       const job = d.away ? `de viaje a ${esc(g.tripName(d))}` : d.jobId ? `trabaja en ${buildingDef(g.village.buildings.get(d.jobId)?.data.type ?? 'cabana').name.toLowerCase()}` : 'sin oficio';
       const q = g.save.quests.find((x) => x.giver === d.id && x.status === 'offered') || g.activities.requestOf(d.id);
-      return `<button class="gob-row" data-g="${d.id}"><span class="dot" style="background:${hex(d.skin)}"></span><span class="grow"><b>${esc(d.name)}${q ? ' ·  !' : ''}</b><small>${PERSONALITY_NAMES[d.personality]} · ${job}</small></span></button>`;
+      return `<button class="gob-row" data-g="${d.id}"><span class="face">${portrait(appearanceOf(d), 'head', 96) ? `<img src="${portrait(appearanceOf(d), 'head', 96)}" alt="">` : ''}</span><span class="grow"><b>${esc(d.name)}${q ? ' ·  !' : ''}</b><small>${PERSONALITY_NAMES[d.personality]} · ${job}</small></span></button>`;
     }).join('')}</div><p class="note">Vivienda: ${g.population()} de ${g.housing()} camas. Construye cabañas para atraer vecinos.</p>`, (body) => {
       body.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => g.select({ kind: 'goblin', id: b.getAttribute('data-g')! })));
     });
@@ -563,17 +601,54 @@ export class UI {
     });
   }
 
-  openExpand() {
+  private expandTab: 'aldeas' | 'excavar' = 'aldeas';
+  private hamletPick: Record<string, string> = {};
+
+  openExpand(tab: 'aldeas' | 'excavar' = this.expandTab) {
     const g = this.game;
-    this.openSheet('Hacia lo profundo', () => {
-      const n = g.save.expansions;
-      if (n >= MAX_EXPANSIONS) return `<p class="lore">Tu burgo ya llega hasta el fondo de la pared. Más allá sólo hay roca y raíces antiguas.</p>`;
-      const need = EXPANSION_SALON(n);
-      return `<p class="lore">Excava la pared para que el burgo crezca hacia el fondo: ${rowsFor(n)} → ${rowsFor(n + 1)} filas de terreno edificable.</p>
-        <dl class="kv"><dt>Excavaciones</dt><dd>${n} de ${MAX_EXPANSIONS}</dd><dt>Requiere</dt><dd>Salón del Burgo nivel ${need} ${g.salonLevel >= need ? '✓' : ''}</dd></dl>
-        ${costHtml(g.expansionCost(), g.save.resources)}
-        <div class="row"><button class="btn wax" data-a="exp">Excavar</button></div>`;
-    }, (body) => body.querySelector('[data-a="exp"]')?.addEventListener('click', () => { g.expand(); this.refresh(); }));
+    this.expandTab = tab;
+    const tabs = [{ id: 'aldeas', label: 'Aldeas vecinas', sel: tab === 'aldeas' }, { id: 'excavar', label: 'Excavar', sel: tab === 'excavar' }];
+    const prodTxt = (p: Partial<Resources>, lvl: number) => Object.entries(p).map(([k, v]) => `${icon(k)} +${Math.round((v as number) * [0, 1, 1.8, 2.6][lvl] * 10) / 10}/min`).join(' ');
+    const render = () => {
+      if (tab === 'excavar') {
+        const n = g.save.expansions;
+        if (n >= MAX_EXPANSIONS) return `<p class="lore">Tu burgo ya llega hasta el fondo de la pared. Más allá sólo hay roca y raíces antiguas.</p>`;
+        const need = EXPANSION_SALON(n);
+        return `<p class="lore">Excava la pared para que el burgo crezca hacia el fondo: ${rowsFor(n)} → ${rowsFor(n + 1)} filas de terreno edificable.</p>
+          <dl class="kv"><dt>Excavaciones</dt><dd>${n} de ${MAX_EXPANSIONS}</dd><dt>Requiere</dt><dd>Salón del Burgo nivel ${need} ${g.salonLevel >= need ? '✓' : ''}</dd></dl>
+          ${costHtml(g.expansionCost(), g.save.resources)}
+          <div class="row"><button class="btn wax" data-a="exp">Excavar</button></div>`;
+      }
+      const list = g.save.hamlets ?? [];
+      const r = g.save.resources;
+      const wall = g.save.mode === 'wall';
+      return `<p class="lore">Ancla aldeas vecinas junto a tu burgo. ${wall ? 'Aparecen en el valle, con caminos y puentes de piedra sobre el río.' : 'Son islas de tierra unidas al burgo por puentes de madera.'} Cada una trabaja para ti.</p>
+        <div class="hamlets">${HAMLET_SLOTS.map((slot) => {
+          const h = list.find((x) => x.slot === slot.id);
+          if (h) {
+            const k = hamletKind(h.kind);
+            const th = buildingThumb(k.buildings[0], Math.min(3, h.level), 150);
+            const up = h.level < HAMLET_MAX_LEVEL;
+            return `<div class="hamlet founded"><span class="hthumb">${th ? `<img src="${th}" alt="">` : ''}<i class="lvl">${'★'.repeat(h.level)}${'☆'.repeat(HAMLET_MAX_LEVEL - h.level)}</i></span>
+              <div class="hinfo"><b>${esc(h.name)}</b><small>${k.name} · ${slot.label.toLowerCase()}</small><span class="cost">${prodTxt(k.produce, h.level)}</span>
+              <div class="row">${up ? `<button class="btn wax" data-hup="${slot.id}">Hacer crecer</button>` : '<small><i>Aldea completa</i></small>'}${!wall ? `<button class="btn wood carved" data-hlook="${slot.id}">Ver</button>` : ''}</div>
+              ${up ? costHtml(HAMLET_COST(list.indexOf(h), h.level + 1), r) : ''}</div></div>`;
+          }
+          const pick = this.hamletPick[slot.id] ?? HAMLET_KINDS[0].id;
+          const need = HAMLET_SALON(list.length);
+          return `<div class="hamlet free"><div class="hhead"><b>Parcela libre</b><small>${slot.label}</small></div>
+            <div class="kinds">${HAMLET_KINDS.map((k) => { const th = buildingThumb(k.buildings[0], 1, 110); return `<button class="kind ${k.id === pick ? 'sel' : ''}" data-hk="${slot.id}:${k.id}">${th ? `<img src="${th}" alt="">` : icon(k.icon)}<b>${k.name}</b><small>${prodTxt(k.produce, 1)}</small></button>`; }).join('')}</div>
+            <p class="note">${hamletKind(pick).desc}${g.salonLevel < need ? ` Requiere Salón del Burgo nivel ${need}.` : ''}</p>
+            <div class="row"><button class="btn wax" data-hfound="${slot.id}" ${g.salonLevel < need ? 'disabled' : ''}>Fundar aquí</button>${costHtml(HAMLET_COST(list.length, 1), r)}</div></div>`;
+        }).join('')}</div>`;
+    };
+    this.openSheet('Expandir el burgo', render, (body) => {
+      body.querySelector('[data-a="exp"]')?.addEventListener('click', () => { g.expand(); this.refresh(); });
+      body.querySelectorAll<HTMLElement>('[data-hk]').forEach((b) => b.addEventListener('click', () => { const [sl, k] = b.dataset.hk!.split(':'); this.hamletPick[sl] = k; this.refresh(); }));
+      body.querySelectorAll<HTMLElement>('[data-hfound]').forEach((b) => b.addEventListener('click', () => { const sl = b.dataset.hfound!; g.foundHamlet(sl, this.hamletPick[sl] ?? HAMLET_KINDS[0].id); this.refresh(); }));
+      body.querySelectorAll<HTMLElement>('[data-hup]').forEach((b) => b.addEventListener('click', () => { g.upgradeHamlet(b.dataset.hup!); this.refresh(); }));
+      body.querySelectorAll<HTMLElement>('[data-hlook]').forEach((b) => b.addEventListener('click', () => { this.sheet.classList.remove('open'); g.emit('look-hamlet', b.dataset.hlook!); }));
+    }, tabs, (t) => this.openExpand(t as 'aldeas' | 'excavar'));
   }
 
   private acct = { email: '', code: '', sent: false, busy: false, msg: '', book: null as CloudVisitor[] | null, bookFor: '' };
@@ -614,9 +689,9 @@ export class UI {
     const g = this.game;
     let h = `<hr class="ink"><h4 class="section">Cuenta y vecinos</h4>`;
     if (!cloud.signedIn) {
-      h += `<p class="note">Entra con tu correo para guardar el burgo en la nube, jugarlo en otro teléfono y recibir visitas de otros jugadores. Sin contraseñas: te enviamos un enlace mágico.</p>
-        <div class="name-edit"><input type="email" data-in="email" autocomplete="email" placeholder="tu correo" value="${esc(a.email)}"><button class="btn wax" data-a="link" ${a.busy ? 'disabled' : ''}>${a.sent ? 'Reenviar' : 'Enviar enlace'}</button></div>`;
-      if (a.sent) h += `<p class="note">Abre el correo <b>en este mismo dispositivo</b> y toca el enlace. Si el correo trae un código, escríbelo aquí:</p>
+      h += `<p class="note">Entra con tu correo para guardar el burgo en la nube, jugarlo en otro teléfono y recibir visitas de otros jugadores. Sin contraseñas: te enviamos un código de 6 cifras.</p>
+        <div class="name-edit"><input type="email" data-in="email" autocomplete="email" placeholder="tu correo" value="${esc(a.email)}"><button class="btn wax" data-a="link" ${a.busy ? 'disabled' : ''}>${a.sent ? 'Reenviar' : 'Enviar código'}</button></div>`;
+      if (a.sent) h += `<p class="note">Escribe aquí el <b>código</b> que te llegó al correo (revisa también «spam»):</p>
         <div class="name-edit"><input data-in="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="código" value="${esc(a.code)}"><button class="btn wood carved" data-a="code" ${a.busy ? 'disabled' : ''}>Entrar</button></div>`;
       if (a.msg) h += `<p class="note warn">${esc(a.msg)}</p>`;
       return h;

@@ -23,6 +23,8 @@ export class MaquetaView {
   private savedCam = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
   private focus: { kind: 'goblin' | 'building'; id: string } | null = null;
   private focusT = 0;
+  /** Punto al que volar (p. ej. una aldea vecina). */
+  private focusPoint: { p: THREE.Vector3; near: number } | null = null;
   private post: Post;
 
   constructor(private renderer: THREE.WebGLRenderer, private game: Game, private uiRoot: HTMLElement) {
@@ -58,7 +60,7 @@ export class MaquetaView {
     this.controls.update();
 
     // Sombra sobre la "mesa" para que la maqueta se asiente
-    this.shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    this.shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.35 }));
     this.shadowCatcher.position.y = -2.62;
     this.shadowCatcher.receiveShadow = true;
     this.shadowCatcher.visible = !wall;
@@ -74,7 +76,17 @@ export class MaquetaView {
     this.onResize();
 
     // Al seleccionar algo, la cámara se acerca suavemente
+    const lookHamlet = (slot: string) => {
+      const c = v.hamlets.centers.get(slot);
+      if (!c || this.follow || v.mode === 'wall') return;
+      this.focus = null;
+      this.focusPoint = { p: c.clone(), near: game.save.mode === 'wall' ? 26 : 20 };
+      this.focusT = 0;
+    };
+    game.on('hamlets', lookHamlet);
+    game.on('look-hamlet', lookHamlet);
     game.on('select', (sel) => {
+      this.focusPoint = null;
       if (!sel || this.follow) { this.focus = null; return; }
       this.focus = sel;
       this.focusT = 0;
@@ -135,7 +147,9 @@ export class MaquetaView {
   update(dt: number) {
     const v = this.game.village;
     (this.scene.fog as THREE.FogExp2).color.copy(v.fogColor);
-    (this.scene.fog as THREE.FogExp2).density = v.fogDensity;
+    // Al alejarse para ver las aldeas vecinas, la bruma se aclara (si no, todo queda lechoso)
+    const camD = this.camera.position.distanceTo(this.controls.target);
+    (this.scene.fog as THREE.FogExp2).density = v.mode === 'wall' ? v.fogDensity : v.fogDensity * THREE.MathUtils.clamp(28 / camD, 0.15, 1);
     if (this.follow) {
       const g = this.game.goblin(this.follow);
       if (g && g.model.root.visible) {
@@ -145,11 +159,12 @@ export class MaquetaView {
         this.camera.lookAt(g.pos.x, g.pos.y + 0.6, g.pos.z);
       }
     } else {
-      if (this.focus && this.focusT < 1.2) {
+      if ((this.focus || this.focusPoint) && this.focusT < (this.focusPoint ? 1.8 : 1.2)) {
         this.focusT += dt;
-        let p: THREE.Vector3 | null = null;
-        let near = 9;
-        if (this.focus.kind === 'goblin') { const g = this.game.goblin(this.focus.id); if (g) p = g.pos.clone().add(new THREE.Vector3(0, 0.5, 0)); }
+        let p: THREE.Vector3 | null = this.focusPoint?.p ?? null;
+        let near = this.focusPoint?.near ?? 9;
+        if (!this.focus) { /* punto fijo */ }
+        else if (this.focus.kind === 'goblin') { const g = this.game.goblin(this.focus.id); if (g) p = g.pos.clone().add(new THREE.Vector3(0, 0.5, 0)); }
         else { const b = this.game.village.buildings.get(this.focus.id); if (b) { p = b.group.position.clone().add(new THREE.Vector3(0, 0.8, 0)); near = 13; } }
         if (p) {
           const k = Math.min(1, dt * 3);

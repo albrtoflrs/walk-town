@@ -7,6 +7,7 @@ import { Goblin, GoblinCtx } from '../goblins/Goblin';
 import { Nav } from '../goblins/Nav';
 import { Physics, PropKind } from '../physics/Physics';
 import { BUILDINGS, buildingDef, costFor, EXPANSION_COST, EXPANSION_SALON } from '../data/buildings';
+import { HAMLET_COST, HAMLET_SALON, HAMLET_MAX_LEVEL, hamletKind, hamletName, hamletSlot } from '../data/hamlets';
 import { QUESTS, questById } from '../data/quests';
 import { STYLES } from '../data/styles';
 import { Slot, garment } from '../data/wardrobe';
@@ -140,6 +141,7 @@ export class Game {
       const cond = b.condition < 0.25 ? 0.25 : b.condition < 0.5 ? 0.6 : 1;
       for (const [k, v] of Object.entries(def.produce)) out[k as ResKey] += (v as number) * LEVEL_MULT[b.level] * worker * cond * mood * tools;
     }
+    for (const h of this.save.hamlets ?? []) for (const [k, v] of Object.entries(hamletKind(h.kind).produce)) out[k as ResKey] += (v as number) * LEVEL_MULT[h.level] * mood;
     return out;
   }
 
@@ -291,6 +293,39 @@ export class Game {
     this.assignRoles();
     this.select(null);
     this.emit('buildings');
+  }
+
+  // ---------------------------------------------------------- aldeas vecinas
+  foundHamlet(slot: string, kind: string) {
+    const list = (this.save.hamlets ??= []);
+    if (list.some((h) => h.slot === slot)) return;
+    const need = HAMLET_SALON(list.length);
+    if (this.salonLevel < need) return this.toast(`Mejora el Salón del Burgo a nivel ${need} para anclar otra aldea.`, 'warn');
+    const cost = HAMLET_COST(list.length, 1);
+    if (!this.canAfford(cost)) return this.toast('Faltan recursos para fundar la aldea.', 'warn');
+    this.pay(cost);
+    const taken = new Set(list.map((h) => h.name));
+    let seed = Math.floor(Math.random() * 1000), name = hamletName(seed);
+    while (taken.has(name) || name === this.save.cityName) name = hamletName(++seed);
+    list.push({ slot, kind, name, level: 1 });
+    this.village.setHamlets(list);
+    this.toast(`¡${name} se ancla ${hamletSlot(slot).label.toLowerCase()} del burgo! Ya hay puente.`, 'good');
+    for (const g of this.goblins) g.react('happy');
+    this.emit('hamlets', slot);
+    this.persist();
+  }
+
+  upgradeHamlet(slot: string) {
+    const h = (this.save.hamlets ?? []).find((x) => x.slot === slot);
+    if (!h || h.level >= HAMLET_MAX_LEVEL) return;
+    const cost = HAMLET_COST(this.save.hamlets!.indexOf(h), h.level + 1);
+    if (!this.canAfford(cost)) return this.toast('Faltan recursos para hacer crecer la aldea.', 'warn');
+    this.pay(cost);
+    h.level++;
+    this.village.setHamlets(this.save.hamlets!);
+    this.toast(`${h.name} crece: nivel ${h.level}.`, 'good');
+    this.emit('hamlets', slot);
+    this.persist();
   }
 
   expansionCost() {

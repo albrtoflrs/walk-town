@@ -103,10 +103,19 @@ export interface SaveData {
   nodes?: NodeState[];
   play?: PlayStats;
   best?: Record<string, number>;
+  /** Aldeas vecinas ancladas junto al burgo. */
+  hamlets?: HamletState[];
+}
+
+export interface HamletState {
+  slot: string;
+  kind: string;
+  name: string;
+  level: number;
 }
 
 /** Partida con los campos de actividades garantizados. */
-export type FullSave = SaveData & { stars: number; unlocks: string[]; skins: Record<string, string>; balloonSkin: string; requests: RequestState[]; nodes: NodeState[]; play: PlayStats; best: Record<string, number> };
+export type FullSave = SaveData & { stars: number; unlocks: string[]; skins: Record<string, string>; balloonSkin: string; requests: RequestState[]; nodes: NodeState[]; play: PlayStats; best: Record<string, number>; hamlets: HamletState[] };
 
 export function completeSave(s: SaveData): FullSave {
   s.stars ??= 0;
@@ -116,6 +125,7 @@ export function completeSave(s: SaveData): FullSave {
   s.requests ??= [];
   s.nodes ??= [];
   s.best ??= {};
+  s.hamlets ??= [];
   s.play = { fish: 0, wood: 0, stone: 0, shrooms: 0, crystals: 0, crows: 0, sprouts: 0, drops: 0, races: 0, gifts: 0, expeditions: 0, ...(s.play ?? {}) };
   return s as FullSave;
 }

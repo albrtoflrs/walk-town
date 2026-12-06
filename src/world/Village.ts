@@ -11,6 +11,8 @@ import { Water } from './Water';
 import { Vegetation, windUniform } from './Vegetation';
 import { Sky } from './Sky';
 import { Backdrop } from './Backdrop';
+import { Hamlets } from './Hamlets';
+import type { HamletState } from '../game/types';
 import { skinDef } from '../data/activities';
 import { hazeUniforms } from '../gfx/haze';
 import { WallPortal, signPost } from './Portal';
@@ -43,6 +45,9 @@ export class Village {
   /** Valle lejano (sólo en modo pared; se construye la primera vez que hace falta). */
   readonly backdrop: Backdrop;
   readonly portal: WallPortal;
+  /** Aldeas vecinas ancladas junto al burgo. */
+  readonly hamlets: Hamlets;
+  private hamletList: HamletState[];
   private post: ReturnType<typeof signPost>;
   readonly sun = new THREE.DirectionalLight(0xffffff, 2);
   readonly hemi = new THREE.HemisphereLight(0xbcd4ff, 0x3a3020, 1);
@@ -89,6 +94,8 @@ export class Village {
     this.sky = new Sky(this.biome.skyTop, this.biome.skyHorizon, 330);
     this.backdrop = new Backdrop(this.biome);
     this.backdrop.group.visible = false;
+    this.hamlets = new Hamlets(this.biome);
+    this.hamletList = save.hamlets ?? [];
     this.ledge = new Ledge(this.biome);
     this.ledge.rebuild(this.terrain);
     this.ledge.group.visible = false;
@@ -104,7 +111,7 @@ export class Village {
     this.sun.shadow.normalBias = 0.02;
     this.world.add(this.sun, this.sun.target, this.hemi);
     this.world.add(this.terrain.mesh, this.terrain.skirt, this.water.mesh, this.vegetation.group, this.sky.mesh, this.portal.group, this.post.group, this.ambient, this.frontier);
-    this.world.add(this.ledge.group, this.backdrop.group);
+    this.world.add(this.ledge.group, this.backdrop.group, this.hamlets.group);
     this.rebuildTerraces();
     this.resetOccupancy();
     this.placeSaved(save);
@@ -124,6 +131,7 @@ export class Village {
     this.backdrop.group.visible = wall;
     this.post.group.visible = !wall;
     this.ledge.group.visible = wall;
+    this.hamlets.rebuild(this.hamletList, mode, this.terrain, this.backdrop);
     if (wallCut.on !== wall) {
       wallCut.on = wall;
       cutUniforms.uCut.value = wall ? 1 : 0;
@@ -306,6 +314,12 @@ export class Village {
     this.world.add(this.smoke, this.glows);
   }
 
+  /** Vuelve a levantar las aldeas vecinas (al fundar o mejorar una). */
+  setHamlets(list: HamletState[]) {
+    this.hamletList = list;
+    this.hamlets.rebuild(list, this.mode, this.terrain, this.backdrop);
+  }
+
   // ---------------------------------------------------------- expansiones
   expand(expansions: number) {
     this.rows = rowsFor(expansions);
@@ -314,6 +328,7 @@ export class Village {
     this.vegetation.rebuild(this.terrain, this.rows);
     this.ledge.rebuild(this.terrain);
     if (this.backdrop.ready) this.backdrop.rebuild(this.terrain); // el borde del valle sigue al terreno
+    this.hamlets.rebuild(this.hamletList, this.mode, this.terrain, this.backdrop);
     this.rebuildTerraces();
     this.refreshEmitters();
     for (const pb of this.buildings.values()) pb.group.position.y = this.terrain.getHeight(pb.group.position.x, pb.group.position.z);
@@ -414,6 +429,7 @@ export class Village {
   // -------------------------------------------------------------- update
   update(dt: number) {
     this.elapsed += dt;
+    this.hamlets.update(dt);
     const t = this.elapsed;
     this.time = (this.time + (dt * this.timeSpeed) / DAY_SECONDS) % 1;
     const a = (this.time - 0.25) * Math.PI * 2;

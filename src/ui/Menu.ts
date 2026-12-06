@@ -42,10 +42,15 @@ export function showMenu(root: HTMLElement, existing: SaveData | null, arOk: boo
     const charter = wrap.querySelector('.charter') as HTMLElement;
     root.append(wrap);
 
+    let done = false;
     const finish = (r: MenuResult) => {
-      wrap.style.transition = 'opacity 0.4s';
+      if (done) return;
+      done = true;
+      charter.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
+      charter.insertAdjacentHTML('beforeend', `<p class="note preparing">Preparando el burgo…</p>`);
+      wrap.style.transition = 'opacity 0.4s 0.45s';
       wrap.style.opacity = '0';
-      setTimeout(() => wrap.remove(), 420);
+      setTimeout(() => wrap.remove(), 900);
       resolve(r);
     };
 

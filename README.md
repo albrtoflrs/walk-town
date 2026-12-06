@@ -54,9 +54,24 @@ Walk-town es un juego 3D de realidad aumentada para el navegador. Apuntas la cá
   - *Entrega en globo:* pilota el globo, recoge fardos en el aire y suéltalos sobre la diana.
   - *Carrera de tablones:* una carretilla por una vía elevada alrededor del burgo; cambia de carril, esquiva barriles y coge monedas.
 
+## Gráficos y mundo ampliado (fase 4)
+
+| Aldeas vecinas en la mesa | Puente de caballete |
+| --- | --- |
+| ![](docs/img/aldeas.jpg) | ![](docs/img/aldea-puente.jpg) |
+
+| Duendes nuevos | Vestuario con vista 3D | Mejora con vista previa |
+| --- | --- | --- |
+| ![](docs/img/duendes.jpg) | ![](docs/img/vestuario.jpg) | ![](docs/img/mejora.jpg) |
+
+- **Duendes rehechos:** cabeza esculpida (pómulos, mandíbula, cuencas), ojos con iris, pupila y brillo que **parpadean**, cejas y boca según la personalidad, pelo peinado, manos con dedos, codos y rodillas que se doblan al andar y bailar. Piel con dispersión subsuperficial; telas con trama, cota de malla con anillas y metal que refleja.
+- **Interfaz visual:** el vestuario muestra al duende en 3D (se gira arrastrando, doble toque para que baile) y cada prenda tiene su miniatura con el duende puesto. La lista de duendes lleva retratos; «Construir» muestra cada edificio en 3D y la ficha de un edificio enseña cómo quedará al mejorarlo.
+- **Aldeas vecinas** (Expandir › Aldeas vecinas): ancla hasta 4 aldeas junto a tu burgo —leñadora, cantera, granja o villa mercader—, cada una produce para ti y crece hasta nivel 3. En la mesa son islas de tierra unidas por **puentes de madera**; a través de la pared aparecen en el valle con **caminos y puentes de piedra** sobre el río.
+- Árboles, hierba y rocas con hojas y texturas fotográficas (CC0) y árboles lejanos sin facetas.
+
 ## Multijugador asíncrono
 
-Entra con tu correo en **Burgo › Cuenta y vecinos** (sin contraseña: llega un enlace mágico). Tu burgo se guarda en la nube y aparece en el mapa de los demás. Envía duendes con mercancía a los burgos de otros jugadores: si allí hay mercado la venden y vuelven con oro (el anfitrión se lleva un 10 %). Los visitantes aparecen de verdad en tu burgo y firman en el libro de visitas. Detalles en [docs/GDD.md](docs/GDD.md#multijugador-asíncrono-supabase).
+Entra con tu correo en **Burgo › Cuenta y vecinos** (sin contraseña: llega un **código de 6 cifras** al correo). Tu burgo se guarda en la nube y aparece en el mapa de los demás. Envía duendes con mercancía a los burgos de otros jugadores: si allí hay mercado la venden y vuelven con oro (el anfitrión se lleva un 10 %). Los visitantes aparecen de verdad en tu burgo y firman en el libro de visitas. Detalles en [docs/GDD.md](docs/GDD.md#multijugador-asíncrono-supabase).
 
 El servidor es Supabase (esquema en `supabase/migrations/`). Para usar otro proyecto, define `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY` (clave *publishable*) al compilar.
 

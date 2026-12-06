@@ -47,6 +47,7 @@ export const ICONS: Record<string, string> = {
   crow: S('<path d="M4 17 c4-1 7-6 12-6 c4 0 6 2 7 4 l5 1 l-4 2 c-1 4-5 6-10 6 l-3 4 l-1-4 c-3 0-5-3-6-7z" fill="currentColor" fill-opacity="0.25"/><circle cx="19" cy="14" r="1" fill="currentColor"/><path d="M10 17 c3 0 6-2 7-4"/>'),
   balloon: S('<path d="M16 3 c-7 0-10 5-10 10 c0 5 5 9 8 11 h4 c3-2 8-6 8-11 c0-5-3-10-10-10z" fill="currentColor" fill-opacity="0.2"/><path d="M16 3 v21 M11 5 c-2 5-1 13 3 19 M21 5 c2 5 1 13-3 19"/><path d="M13 24 l0 4 h6 l0-4"/>'),
   cart: S('<path d="M4 10 h3 l3 11 h14 l3-9 H8" fill="currentColor" fill-opacity="0.15"/><circle cx="12" cy="25" r="2.4"/><circle cx="22" cy="25" r="2.4"/>'),
+  lock: S('<rect x="8" y="14" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.2"/><path d="M11 14 v-4 a5 5 0 0 1 10 0 v4"/>'),
   star: S('<path d="M16 3 l3.8 8 l8.7 1.2 l-6.3 6 l1.6 8.6 L16 22.6 l-7.8 4.2 l1.6-8.6 l-6.3-6 l8.7-1.2 z" fill="#e8c050" stroke="#5a4010"/>'),
   beetle: S('<ellipse cx="16" cy="18" rx="8" ry="9" fill="currentColor" fill-opacity="0.2"/><path d="M16 9 v18 M13 8 l-3-4 M19 8 l3-4 M8 15 l-4-2 M8 20 l-4 1 M24 15 l4-2 M24 20 l4 1"/><path d="M10 12 h12" />'),
   play: S('<path d="M10 6 L25 16 L10 26 Z" fill="currentColor" fill-opacity="0.25"/>'),

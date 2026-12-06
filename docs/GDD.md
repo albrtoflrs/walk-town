@@ -98,6 +98,21 @@ Adaptado del documento de mecánicas del cliente al estilo de Walk-town (medieva
 
 Cada minijuego tiene 45 s de descanso tras jugarlo, guarda el récord y da recursos y hasta 2 estrellas.
 
+## Aldeas vecinas
+
+Desde **Expandir › Aldeas vecinas** se anclan hasta 4 aldeas alrededor del burgo (oeste, este, noroeste, noreste). Cada parcela libre se ve como un islote con una estaca y un banderín.
+
+| Tipo | Produce (nivel 1) | Edificios |
+| --- | --- | --- |
+| Aldea leñadora | 4 madera/min | leñadores, cabañas, pozo |
+| Pueblo cantero | 3 piedra/min | canteras, herrería, cabañas |
+| Granja del valle | 5 comida/min | molino, huertos, taberna |
+| Villa mercader | 1,6 oro + 0,2 cristal/min | mercado, taberna, torre |
+
+- La 1.ª aldea pide Salón nivel 1; la 2.ª, nivel 2; la 3.ª, nivel 3; la 4.ª, nivel 4. Fundar cuesta madera, piedra y oro (sube con cada aldea); crecer a nivel 2 y 3 también (el 3 pide cristal).
+- La producción se multiplica como la de los edificios (×1, ×1,8, ×2,6) y por el ánimo del burgo.
+- **Mesa:** islas de tierra con su corte de estratos, unidas por puentes de caballete con barandilla. **Pared:** explanadas del valle con camino de tierra, faroles y puentes de piedra donde cruza el río.
+
 ## Las 8 ubicaciones
 
 Claro del Bosque Viejo (estanque, luciérnagas) · Orilla del Lago Espejo (sauces, niebla) · Paso Nevado de Cuernoalto (pinos, nieve, río) · Pantano de las Mil Ranas (charcas, esporas, setas gigantes) · Acantilado de las Gaviotas (mar con oleaje) · Valle del Otoño Eterno (hojas cayendo, río) · Cañón de Arenisca Roja (oasis, palmeras, cactus) · Isla Flotante Arcana (cristales, setas, arroyo mágico).
@@ -156,12 +171,18 @@ Todo lo descrito arriba en AR Android y maqueta 3D universal.
 **Fase 3 – Actividades (entregada)**
 - ✅ Estrellas, peticiones por oficio, recolección a mano, expediciones, 5 minijuegos, fachadas, globos y ropa con estrellas.
 
-**Fase 4 – VR y tiempo real**
+**Fase 4 – Calidad gráfica y mundo ampliado (entregada)**
+- ✅ Duendes humanizados (cara esculpida, parpadeo, manos, articulaciones) y materiales de tela, metal y piel.
+- ✅ Vestuario y construcción con vistas 3D y miniaturas; vista previa de mejoras.
+- ✅ Aldeas vecinas ancladas con puentes y caminos (4 parcelas, 4 tipos, 3 niveles).
+- ✅ Vegetación fotográfica (hojas, frondas y hierba reales).
+
+**Fase 5 – VR y tiempo real**
 - Modo VR inmersivo con visor.
 - Multijugador en tiempo real.
 - Revisar si se publica en tiendas (con app nativa ARKit para iPhone).
 
-**Fase 5 – Arte final**
+**Fase 6 – Arte final**
 Sustituir modelos procedurales por glTF generados con IA: Midjourney o Higgsfield para el concepto, Tripo AI para el modelo 3D con esqueleto (alternativa: Meshy).
 
 ## Preguntas abiertas

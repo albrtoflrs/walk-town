@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LoadingScreen } from './loading/LoadingScreen';
 import { getTextures, loadPhotoTextures } from './world/textures';
+import { loadFoliageTextures } from './world/foliage';
 import { getMaterials } from './world/materials';
 import { initPhysics } from './physics/Physics';
 import { arSupported, ARView } from './xr/ARView';
@@ -60,6 +61,7 @@ export class App {
     await Promise.race([Promise.all([document.fonts.load('40px "IM Fell English SC"'), document.fonts.load('18px "EB Garamond"')]), wait(2500)]);
     L.setProgress(0.15);
     await Promise.race([loadPhotoTextures(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), quality().hdTextures, (f) => L.setProgress(0.15 + f * 0.2)), wait(15000)]);
+    await Promise.race([loadFoliageTextures(Math.min(4, this.renderer.capabilities.getMaxAnisotropy())), wait(8000)]);
     await Promise.race([loadEnvironment(this.renderer), wait(8000)]);
     await nextFrame();
     getTextures();
@@ -82,22 +84,30 @@ export class App {
     }
     L.setProgress(1);
     await L.waitEnter();
-    this.menu();
+    await this.menu();
   }
 
   private async menu() {
     const res = await showMenu(this.uiRoot, await this.syncedSave(), this.arOk);
+    // Deja pintar el aviso «Preparando…» antes del trabajo pesado
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
     if (this.loading) { this.loading.dispose(); this.loading = null; }
-    await this.startGame(res.save, res.view);
+    try {
+      await this.startGame(res.save, res.view);
+    } catch (e) {
+      console.error(e);
+      this.stopGame();
+      throw e;
+    }
   }
 
   /** Guardado local, o el de la nube si es más reciente (jugar en varios dispositivos). */
   private async syncedSave() {
     const local = loadSave();
     try {
-      await Promise.race([cloud.whenReady(), wait(4000)]);
+      await Promise.race([cloud.whenReady(), wait(2500)]);
       if (!cloud.signedIn) return local;
-      const use = await Promise.race([cloud.reconcile(local), wait(6000).then(() => local)]);
+      const use = await Promise.race([cloud.reconcile(local), wait(4000).then(() => local)]);
       if (use && use !== local) writeSave(use);
       return use;
     } catch (e) {

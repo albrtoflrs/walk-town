@@ -3,6 +3,8 @@ import { Biome, TreeKind } from '../data/biomes';
 import { MeshBuilder, CYL, CYL6, CONE, ICO, SPHERE, jitter } from '../util/geom';
 import { Rng } from '../util/random';
 import { Terrain } from './Terrain';
+import { buildFoliageTree, foliageMaterials, foliageReady, grassClump, FoliageTree } from './foliage';
+import { getTextures } from './textures';
 import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ, GRID_X0, GRID_W, GRID_Z_FRONT, WATER_LEVEL, isCut, wallCut, WALL_Z } from './layout';
 
 export const windUniform = { value: 0 };
@@ -119,6 +121,23 @@ export function treeGeometry(kind: TreeKind, rng: Rng, biome: Biome): THREE.Buff
   return b.buildGeometry();
 }
 
+/** Roca redondeada con relieve (sin facetas). */
+function smoothRock(seed: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.5, 4);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = Math.sin(v.x * 7 + seed) * Math.sin(v.y * 6.3 + seed * 0.7) * Math.sin(v.z * 7.7) * 0.12
+      + Math.sin(v.x * 17 + v.z * 13 + seed) * 0.025;
+    v.multiplyScalar(1 + n);
+    if (v.y < -0.1) v.y = -0.1 + (v.y + 0.1) * 0.3; // base plana, asentada en el suelo
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Árboles, rocas, hierba y flores instanciados (una llamada de dibujo por tipo). */
 export class Vegetation {
   readonly group = new THREE.Group();
@@ -151,6 +170,8 @@ export class Vegetation {
       return b.trees[0].kind;
     };
     const variants = new Map<TreeKind, THREE.BufferGeometry[]>();
+    const photo = foliageReady();
+    const fol = new Map<TreeKind, (FoliageTree | null)[]>();
     const placements = new Map<string, THREE.Matrix4[]>();
     const count = Math.round(230 * b.treeDensity);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
@@ -173,7 +194,8 @@ export class Vegetation {
       if (taken.some(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 < 0.9)) continue;
       taken.push([x, z]);
       const kind = pickKind();
-      if (!variants.has(kind)) variants.set(kind, [0, 1, 2].map((v) => treeGeometry(kind, new Rng(b.seed + v * 13 + kind.length), b)));
+      if (photo && !fol.has(kind)) fol.set(kind, [0, 1, 2].map((v) => buildFoliageTree(kind, new Rng(b.seed + v * 13 + kind.length), { snowy: b.id === 'nevado' })));
+      if (!variants.has(kind) && !fol.get(kind)?.[0]) variants.set(kind, [0, 1, 2].map((v) => treeGeometry(kind, new Rng(b.seed + v * 13 + kind.length), b)));
       const v = rng.int(0, 2);
       const key = `${kind}:${v}`;
       const sc = rng.range(0.75, 1.25) * (z > GRID_Z_FRONT ? 0.8 : 1);
@@ -185,6 +207,21 @@ export class Vegetation {
     }
     for (const [key, mats] of placements) {
       const [kind, v] = key.split(':') as [TreeKind, string];
+      const ft = fol.get(kind)?.[+v];
+      if (ft) {
+        const fm = foliageMaterials();
+        for (const [geo, mat, shadow] of [[ft.bark, fm.bark, true], [ft.leaves, fm.leaves, true], [ft.fronds, fm.fronds, true]] as const) {
+          if (!geo) continue;
+          const inst = new THREE.InstancedMesh(geo, mat, mats.length);
+          mats.forEach((mm, i) => inst.setMatrixAt(i, mm));
+          inst.castShadow = shadow;
+          inst.receiveShadow = true;
+          inst.computeBoundingSphere();
+          inst.name = 'trees';
+          this.group.add(inst);
+        }
+        continue;
+      }
       const geo = variants.get(kind)![+v];
       const inst = new THREE.InstancedMesh(geo, kind === 'crystal' ? this.glowMat : this.material, mats.length);
       mats.forEach((mm, i) => inst.setMatrixAt(i, mm));
@@ -197,8 +234,7 @@ export class Vegetation {
 
     // --- Rocas ---
     const rockGeo = new MeshBuilder();
-    rockGeo.add('v', jitter(new THREE.DodecahedronGeometry(0.5, 1), 0.12, 5), 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, b.rock);
-    const rockG = rockGeo.buildGeometry();
+    const rockG = smoothRock(b.seed);
     const rocks: THREE.Matrix4[] = [];
     for (let i = 0; i < 90; i++) {
       const x = rng.range(-TERRAIN_W / 2 + 0.4, TERRAIN_W / 2 - 0.4), z = TERRAIN_CZ + rng.range(-TERRAIN_D / 2 + 0.4, TERRAIN_D / 2 - 0.4);
@@ -208,7 +244,8 @@ export class Vegetation {
       m.compose(p.set(x, terrain.getHeight(x, z) - sc * 0.15, z), q, s.set(sc, sc * rng.range(0.5, 0.9), sc));
       rocks.push(m.clone());
     }
-    const rockMesh = new THREE.InstancedMesh(rockG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), rocks.length);
+    const rt = getTextures().rock;
+    const rockMesh = new THREE.InstancedMesh(rockG, new THREE.MeshStandardMaterial({ color: new THREE.Color(b.rock).multiplyScalar(1.5), map: rt.map, normalMap: rt.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.92, aoMap: rt.arm ?? null }), rocks.length);
     rocks.forEach((mm, i) => rockMesh.setMatrixAt(i, mm));
     rockMesh.castShadow = rockMesh.receiveShadow = true;
     this.group.add(rockMesh);
@@ -224,10 +261,13 @@ export class Vegetation {
     flower.add('v', new THREE.CylinderGeometry(0.01, 0.01, 0.3, 3), 0, 0.15, 0, 0, 0, 0, 1, 1, 1, 0, 0x4a7a2a);
     flower.add('v', ICO, 0, 0.3, 0, 0, 0, 0, 0.1, 0.06, 0.1, 0, 0xffffff);
     const flowerG = flower.buildGeometry();
-    const nT = Math.round(1600 * b.grassTufts);
+    const nT = Math.round((photo ? 2200 : 1600) * b.grassTufts);
     const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     windify(grassMat, 0.15, 0.0);
-    const tufts = new THREE.InstancedMesh(tuftG, grassMat, nT);
+    const tufts = photo
+      ? new THREE.InstancedMesh(grassClump(rng.int(0, 3), 0.6, 0.42), foliageMaterials().grass, nT)
+      : new THREE.InstancedMesh(tuftG, grassMat, nT);
+    const grassCol = new THREE.Color(b.grass);
     const flowers = new THREE.InstancedMesh(flowerG, grassMat, Math.round(nT * 0.25));
     let ti = 0, fi = 0;
     for (let i = 0; i < nT * 3 && (ti < nT || fi < flowers.count); i++) {
@@ -242,7 +282,10 @@ export class Vegetation {
         flowers.setMatrixAt(fi, m);
         flowers.setColorAt(fi, new THREE.Color(rng.pick(b.flowers)));
         fi++;
-      } else if (ti < nT) tufts.setMatrixAt(ti++, m);
+      } else if (ti < nT) {
+        if (photo) tufts.setColorAt(ti, grassCol.clone().offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.05, 0.05), rng.range(-0.06, 0.08)).multiplyScalar(1.15));
+        tufts.setMatrixAt(ti++, m);
+      }
     }
     tufts.count = ti;
     flowers.count = fi;

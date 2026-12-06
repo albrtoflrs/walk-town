@@ -91,7 +91,7 @@ export interface Textures {
 
 // ------------------------------------------------- texturas fotográficas (CC0)
 /** Texturas de Poly Haven (CC0) a 512 px y 1024 px (calidad alta); ver public/textures/LICENSE.md. */
-const PHOTO_KEYS = ['stone', 'plaster', 'roof', 'slate', 'planks', 'timber', 'cobble', 'thatch', 'soil', 'wall', 'brick', 'grass', 'dirt', 'rock'] as const;
+const PHOTO_KEYS = ['stone', 'plaster', 'roof', 'slate', 'planks', 'timber', 'cobble', 'thatch', 'soil', 'wall', 'brick', 'grass', 'dirt', 'rock', 'bark'] as const;
 const photos: Partial<Record<keyof Textures, TexSet>> = {};
 
 /** Descarga las texturas fotográficas. Si alguna falla se usa la procedural. Llamar antes de getTextures(). */
@@ -283,7 +283,7 @@ export function getTextures(): Textures {
     thatch: photos.thatch ?? thatch(128),
     soil: photos.soil ?? soil(256),
     ground: ground(256),
-    bark: bark(128),
+    bark: photos.bark ?? bark(128),
     wall: photos.wall ?? plaster(128),
     brick: photos.brick ?? stoneWall(256),
     slate: photos.slate ?? photos.roof ?? roofTiles(256),

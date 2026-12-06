@@ -46,7 +46,13 @@ export class LoadingScreen {
     </div>`);
     uiRoot.append(this.overlay);
     this.overlay.querySelector('.tip')!.textContent = TIPS[this.tipIndex];
-    this.overlay.querySelector('.enter-btn')!.addEventListener('click', () => this.enterResolve?.());
+    this.overlay.querySelector('.enter-btn')!.addEventListener('click', (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      if (b.disabled) return;
+      b.disabled = true;
+      b.textContent = 'Abriendo el burgo…';
+      this.enterResolve?.();
+    });
     this.scene.background = new THREE.Color(0x05070f);
     addEventListener('resize', this.onResize);
     this.onResize();

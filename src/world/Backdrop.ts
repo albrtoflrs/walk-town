@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { Biome } from '../data/biomes';
 import { fbm, smoothstep, clamp, lerp, Rng } from '../util/random';
 import { MeshBuilder, BOX, CYL, CONE8, prismGeometry } from '../util/geom';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TERRAIN_W, TERRAIN_D, TERRAIN_CZ, WATER_LEVEL, WALL_Z } from './layout';
 import { Terrain, terrainMaterial, RIVER, FALLS, distToPolyline } from './Terrain';
 import { getMaterials, MatKey } from './materials';
 import { applyHaze } from '../gfx/haze';
 import { quality } from '../gfx/quality';
+import { HAMLET_SLOTS } from '../data/hamlets';
 
 /**
  * El valle que se ve al fondo, más allá del burgo (sólo en modo pared): campos y bosques,
@@ -19,7 +21,10 @@ const Z0 = TERRAIN_CZ - TERRAIN_D / 2; // fondo del terreno (z = -23)
 const ZW = WALL_Z; // el valle llega hasta el plano de la pared
 const FAR_X = 135, FAR_Z = -185;
 /** El valle queda más bajo que el burgo: el agua de allí abajo tiene su propio nivel. */
-const VALLEY_WATER = -3.6;
+export const VALLEY_WATER = -3.6;
+/** Explanadas del valle donde se pueden anclar aldeas vecinas. */
+const SITES = HAMLET_SLOTS.map((s) => new THREE.Vector2(s.wall[0], s.wall[1]));
+const ROADS = HAMLET_SLOTS.map((s) => [s.wallStart, s.wallVia, s.wall]);
 
 const TOWN = new THREE.Vector2(-23, -64);
 const CASTLE = new THREE.Vector2(27, -90);
@@ -39,6 +44,23 @@ function axis(start: number, edge: number, end: number, fine: number, grow: numb
   return out;
 }
 
+/** Copa con bultos suaves (sin facetas), sombreada por dentro. */
+function lumpy(g: THREE.BufferGeometry, amt: number): THREE.BufferGeometry {
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  const seen = new Map<string, number>();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+    let k = seen.get(key);
+    if (k === undefined) { k = 1 + (fbm(v.x * 4 + 3, v.z * 4 + v.y * 3, 2, 5) - 0.5) * amt * 8; seen.set(key, k); }
+    p.setXYZ(i, v.x * k, v.y * (1 + (k - 1) * 0.5), v.z * k);
+  }
+  const m = mergeVertices(g.deleteAttribute('normal'));
+  m.computeVertexNormals();
+  return m;
+}
+
 const bump = (x: number, z: number, c: THREE.Vector2, r: number) => {
   const d = Math.hypot(x - c.x, z - c.y) / r;
   return d >= 1 ? 0 : (1 - d * d) ** 2;
@@ -47,7 +69,7 @@ const bump = (x: number, z: number, c: THREE.Vector2, r: number) => {
 export class Backdrop {
   readonly group = new THREE.Group();
   private windowMat: THREE.MeshStandardMaterial;
-  private mats: Partial<Record<MatKey, THREE.Material>> = {};
+  readonly mats: Partial<Record<MatKey, THREE.Material>> = {};
   private river: number[][] | null = null;
   private mountainScale = 1;
   private snowLine = 24;
@@ -70,7 +92,7 @@ export class Backdrop {
   }
 
   // ------------------------------------------------------------- relieve
-  private waterAt(x: number, z: number): number {
+  waterAt(x: number, z: number): number {
     const b = this.biome;
     const n = fbm(x * 0.06, z * 0.06, 3, b.seed + 41) - 0.5;
     let w = 0;
@@ -82,7 +104,9 @@ export class Backdrop {
       w = Math.max(w, smoothstep(b.waterKind === 'swamp' ? 0.6 : 0.68, b.waterKind === 'swamp' ? 0.66 : 0.74, p) * (1 - smoothstep(-60, -100, z)));
     }
     // Nunca bajo el pueblo ni el castillo
-    return w * (1 - smoothstep(10, 6, Math.hypot(x - TOWN.x, z - TOWN.y))) * (1 - smoothstep(9, 5, Math.hypot(x - CASTLE.x, z - CASTLE.y)));
+    let keep = (1 - smoothstep(10, 6, Math.hypot(x - TOWN.x, z - TOWN.y))) * (1 - smoothstep(9, 5, Math.hypot(x - CASTLE.x, z - CASTLE.y)));
+    for (const c of SITES) keep *= 1 - smoothstep(10, 6.5, Math.hypot(x - c.x, z - c.y));
+    return w * keep;
   }
 
   /** Altura del valle lejos del burgo (antes de enlazar con el borde del terreno). */
@@ -104,7 +128,30 @@ export class Backdrop {
     h += 17 * Math.pow(bump(x, z, CASTLE, 11), 0.7);
     const w = this.waterAt(x, z);
     if (w > 0) h = lerp(h, Math.min(h, VALLEY_WATER - 1.2), w);
+    // Explanadas para las aldeas vecinas
+    for (const c of SITES) {
+      const k = 1 - smoothstep(6, 11, Math.hypot(x - c.x, z - c.y));
+      if (k > 0) h = lerp(h, this.siteLevel(c), k);
+    }
     return h;
+  }
+
+  private siteCache = new Map<THREE.Vector2, number>();
+  /** Altura de la explanada de una aldea: la del valle allí, sin bajar al agua. */
+  private siteLevel(c: THREE.Vector2) {
+    let v = this.siteCache.get(c);
+    if (v === undefined) {
+      const b = this.biome;
+      const n = fbm(c.x * 0.035 + 11, c.y * 0.035 - 7, 4, b.seed + 21);
+      v = Math.max(VALLEY_WATER + 1.4, -2.6 + (n - 0.5) * 5 + smoothstep(-30, -70, c.y) * 1.5 + smoothstep(22, 80, Math.abs(c.x)) * 6 * this.mountainScale);
+      this.siteCache.set(c, v);
+    }
+    return v;
+  }
+
+  /** Altura del suelo del valle (o del burgo, dentro de su rectángulo). */
+  groundAt(terrain: Terrain, x: number, z: number): number {
+    return this.height(terrain, x, z);
   }
 
   private height(terrain: Terrain, x: number, z: number): number {
@@ -234,24 +281,24 @@ export class Backdrop {
     if (conifer || (!round && !palms)) {
       const g = new MeshBuilder();
       g.add('v', CYL, 0, 0.4, 0, 0, 0, 0, 0.18, 0.8, 0.18, 0, 0x4a3628);
-      g.add('v', new THREE.ConeGeometry(0.5, 1, 6), 0, 1.35, 0, 0, 0, 0, 1.5, 1.6, 1.5, 0, 0xffffff);
-      g.add('v', new THREE.ConeGeometry(0.5, 1, 6), 0, 2.2, 0, 0, 0.5, 0, 1.05, 1.4, 1.05, 0, 0xffffff);
+      g.add('v', lumpy(new THREE.ConeGeometry(0.5, 1, 12, 3), 0.06), 0, 1.35, 0, 0, 0, 0, 1.5, 1.6, 1.5, 0, 0xffffff);
+      g.add('v', lumpy(new THREE.ConeGeometry(0.5, 1, 12, 3), 0.06), 0, 2.2, 0, 0, 0.5, 0, 1.05, 1.4, 1.05, 0, 0xffffff);
       geoms.push({ geo: g.buildGeometry(), colors: pal.pine });
     }
     if (round) {
       const g = new MeshBuilder();
       g.add('v', CYL, 0, 0.6, 0, 0, 0, 0, 0.2, 1.2, 0.2, 0, 0x4a3628);
-      g.add('v', new THREE.IcosahedronGeometry(0.5, 0), 0, 1.9, 0, 0, 0, 0, 1.9, 1.6, 1.9, 0, 0xffffff);
-      g.add('v', new THREE.IcosahedronGeometry(0.5, 0), 0.4, 2.4, 0.2, 0, 1, 0, 1.2, 1.0, 1.2, 0, 0xffffff);
+      g.add('v', lumpy(new THREE.IcosahedronGeometry(0.5, 2), 0.09), 0, 1.9, 0, 0, 0, 0, 1.9, 1.6, 1.9, 0, 0xffffff);
+      g.add('v', lumpy(new THREE.IcosahedronGeometry(0.5, 2), 0.09), 0.4, 2.4, 0.2, 0, 1, 0, 1.2, 1.0, 1.2, 0, 0xffffff);
       geoms.push({ geo: g.buildGeometry(), colors: pal.round });
     }
     if (palms) {
       const g = new MeshBuilder();
       g.add('v', CYL, 0, 1.0, 0, 0, 0, 0.1, 0.14, 2.0, 0.14, 0, 0x7a6040);
-      g.add('v', new THREE.IcosahedronGeometry(0.5, 0), 0.15, 2.1, 0, 0, 0, 0, 1.6, 0.5, 1.6, 0, 0xffffff);
+      g.add('v', lumpy(new THREE.IcosahedronGeometry(0.5, 2), 0.08), 0.15, 2.1, 0, 0, 0, 0, 1.6, 0.5, 1.6, 0, 0xffffff);
       geoms.push({ geo: g.buildGeometry(), colors: pal.palm });
     }
-    const mat = applyHaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }));
+    const mat = applyHaze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
     const budget = Math.round((b.id === 'canon' ? 900 : 4200) * b.treeDensity * (0.35 + 0.65 * quality().detail));
     const per = geoms.map(() => [] as THREE.Matrix4[]);
     const tints = geoms.map(() => [] as THREE.Color[]);
@@ -270,7 +317,7 @@ export class Backdrop {
       const corridor = Math.abs(x) < 18 && z < Z0 && z > Z0 - 30;
       const dens = smoothstep(0.42, 0.56, forest) * (corridor ? 0.15 : 1) + (d < 10 && !corridor ? 0.5 : 0);
       if (rng.next() > dens) continue;
-      if (Math.hypot(x - TOWN.x, z - TOWN.y) < 16 || Math.hypot(x - CASTLE.x, z - CASTLE.y) < 10) continue;
+      if (Math.hypot(x - TOWN.x, z - TOWN.y) < 16 || Math.hypot(x - CASTLE.x, z - CASTLE.y) < 10 || SITES.some((c) => Math.hypot(x - c.x, z - c.y) < 9) || ROADS.some((r) => distToPolyline(x, z, r) < 2.2)) continue;
       const h = this.height(terrain, x, z);
       if (h < VALLEY_WATER + 0.3 || h > this.snowLine - 3) continue;
       if (this.waterAt(x, z) > 0.3) continue;
